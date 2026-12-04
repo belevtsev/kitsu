@@ -729,6 +729,10 @@ Options:
   --pr                     push the verified --branch and open a GitHub pull
                            request with the Kitsu receipt
   --draft                  open the pull request as a draft (implies --pr)
+  --notify                 send a desktop notification when the run finishes or
+                           pauses
+  --on-done <command>      run a local command when the run finishes or pauses
+                           (receives KITSU_TASK_* env vars)
   --require-review         require an independent review of the candidate
   --retry                  retry the current stage after resolving a reported
                            problem

@@ -397,7 +397,7 @@ func workflowRegion(data []byte, r harness.WorkflowTestRegion) (sharedFile, erro
 func validateWorkflowFileScope(s *session, w *harness.Workflow, old, file workflowrunner.File) error {
 	name := file.Path
 	policy := s.workflowRunner.Offer().Policy
-	if w.Active.Role == "developer" && !decl.MatchAny(policy.CodePaths, name) {
+	if w.Active.Role == "developer" && w.Profile != localrunner.Profile && !decl.MatchAny(policy.CodePaths, name) {
 		return failf("developer changed %q outside the runner's reviewed source paths", name)
 	}
 	shared := map[string]harness.WorkflowSharedFingerprint{}
