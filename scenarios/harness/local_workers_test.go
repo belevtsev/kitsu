@@ -1,6 +1,9 @@
 package harness_test
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -192,5 +195,52 @@ func TestLocalRunSuppliesSelectedSkillsToWorkers(t *testing.T) {
 	dev := calls("codex")
 	if len(dev) != 1 || !strings.Contains(dev[0].Prompt, "selected_skills") || !strings.Contains(dev[0].Prompt, "Always greet politely.") {
 		t.Fatalf("local developer did not receive verified selected skill:\n%v", dev)
+	}
+}
+
+func TestLocalRunHandlesSymlinksAndSharedIgnoredDeps(t *testing.T) {
+	r := kitsutest.Demo(t)
+	r.Write(".gitignore", "build/\ndeps/\n")
+	r.Write("kitsu.toml", `version = 1
+
+[workspace]
+share = ["deps"]
+
+[[check]]
+id = "unit"
+run = ["sh", "deps/check.sh"]
+`)
+	r.Write("kitsu-roles.toml", localRunRoles)
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink("src/app.txt", filepath.Join(r.Dir, "LINK.txt")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Git("add", "-A")
+	r.Git("commit", "-qm", "Add symlink and shared ignored deps config")
+	// Write ignored dependency only in the worktree (not committed in Git).
+	r.Write("deps/check.sh", "#!/bin/sh\ngrep -q ok src/app.txt\n")
+	r.Setenv("LOCALAPPDATA", r.Home+"/cache")
+	approveCIRepo(t, r)
+
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"codex":  {{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed}},
+		"claude": {{Diff: true, Result: approved}},
+	})
+	got := r.Kitsu("task", "run", "--local", "Add a greeting", "--id", "shared-deps")
+	if got.Code != 0 || !strings.Contains(got.Output(), "next done") {
+		t.Fatalf("local run with symlink and shared ignored deps failed, exit %d:\n%s", got.Code, got.Output())
+	}
+	if r.Read("src/hello.txt") != "hello\n" {
+		t.Fatalf("developer edit was not imported: %q", r.Read("src/hello.txt"))
+	}
+	if runtime.GOOS != "windows" {
+		target, err := os.Readlink(filepath.Join(r.Dir, "LINK.txt"))
+		if err != nil || target != "src/app.txt" {
+			t.Fatalf("tracked symlink was not preserved: target=%q err=%v", target, err)
+		}
+	}
+	if len(calls("codex")) != 1 || len(calls("claude")) != 1 {
+		t.Fatalf("want 1 developer and 1 reviewer call, got %d and %d", len(calls("codex")), len(calls("claude")))
 	}
 }

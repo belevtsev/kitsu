@@ -134,7 +134,12 @@ func openLocalRunner(ctx context.Context, s *session, pinned string) (workflowru
 		policy.Checks = append(policy.Checks, workflowrunner.Check{ID: check.ID, Argv: check.Run})
 		limits[check.ID] = check.Timeout
 	}
-	return localrunner.Open(ctx, s.repo.Root, policy, limits)
+	r, err := localrunner.Open(ctx, s.repo.Root, policy, limits)
+	if err != nil {
+		return nil, err
+	}
+	r.SetShare(file.Workspace.Share)
+	return r, nil
 }
 
 // savedWorkflowRunner is the runner that signed the evidence of a saved task.

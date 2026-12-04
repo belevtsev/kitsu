@@ -59,7 +59,8 @@ type Job struct {
 	Profile  string          `json:"profile"`
 	Kind     string          `json:"kind"`
 	Deadline time.Time       `json:"deadline"`
-	Files    []File          `json:"files"`
+	Tree     string          `json:"tree,omitempty"`
+	Files    []File          `json:"files,omitempty"`
 	Checks   []string        `json:"checks,omitempty"`
 	Host     string          `json:"host,omitempty"`
 	Role     string          `json:"role,omitempty"`

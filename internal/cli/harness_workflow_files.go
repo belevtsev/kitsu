@@ -13,6 +13,7 @@ import (
 
 	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/harness"
+	"github.com/belevtsev/kitsu/v3/internal/localrunner"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/workflowrunner"
 )
@@ -150,6 +151,14 @@ func applyWorkflowFiles(ctx context.Context, s *session, l *stageLedger, task *h
 	if len(changed) == 0 {
 		return current, nil
 	}
+	if task.Workflow.Profile == localrunner.Profile {
+		return applyLocalWorkflowFiles(ctx, s, l, task, current, changed)
+	}
+	return applyRemoteWorkflowFiles(ctx, s, l, task, current, changed)
+}
+
+func applyRemoteWorkflowFiles(ctx context.Context, s *session, l *stageLedger, task *harness.Task, current harness.Snapshot, changed []workflowrunner.File) (harness.Snapshot, error) {
+	a := task.Workflow.Active
 	files, err := workflowFiles(ctx, s, task, current, false)
 	if err != nil {
 		return current, err
@@ -184,6 +193,100 @@ func applyWorkflowFiles(ctx context.Context, s *session, l *stageLedger, task *h
 		return after, errors.Join(err, failf("imported worktree differs from the approved runner files; inspect preserved edits"))
 	}
 	return after, nil
+}
+
+// applyLocalWorkflowFiles imports a bounded delta for a local run without
+// serializing the entire repository into memory, supporting large repos,
+// symlinks, and submodules while keeping every path and import guard intact.
+func applyLocalWorkflowFiles(ctx context.Context, s *session, l *stageLedger, task *harness.Task, current harness.Snapshot, changed []workflowrunner.File) (harness.Snapshot, error) {
+	a := task.Workflow.Active
+	if current != a.Candidate {
+		return current, failf("checkout changed since the runner job started; restore the reserved candidate")
+	}
+	if !workflowBundleFits(changed) {
+		return current, completeWorkflowFailure(l, task, "returned files exceed the runner bundle limit")
+	}
+	existing, err := localFilesForChanges(s.repo.Root, changed)
+	if err != nil {
+		return current, completeWorkflowFailure(l, task, err.Error())
+	}
+	before, err := validateWorkflowChanges(ctx, s, task, existing, changed)
+	if err != nil {
+		return current, completeWorkflowFailure(l, task, err.Error())
+	}
+	a.Import = workflowFilesKey(changed)
+	if err := l.write(harnessFile(task.ID), task); err != nil {
+		return current, err
+	}
+	if err := s.repo.ApplyWorkflowFiles(ctx, before, changed); err != nil {
+		return current, err
+	}
+	after, err := harnessCandidate(ctx, s, task)
+	if err != nil || !after.SameBase(current) || after.Index != current.Index {
+		return after, errors.Join(err, failf("Git parents or staging changed during runner import"))
+	}
+	if err := verifyLocalImportedChanges(s.repo.Root, changed); err != nil {
+		return after, errors.Join(err, failf("imported worktree differs from the approved runner files; inspect preserved edits"))
+	}
+	return after, nil
+}
+
+func localFilesForChanges(repoRoot string, changed []workflowrunner.File) ([]workflowrunner.File, error) {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	var existing []workflowrunner.File
+	remaining := workflowrunner.MaxBundle
+	for _, f := range changed {
+		if !validWorkflowPath(f.Path) {
+			continue
+		}
+		info, err := root.Lstat(f.Path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, failf("runner cannot replace non-regular path %q", f.Path)
+		}
+		data, err := readWorkflowFile(root, f.Path, remaining)
+		if err != nil {
+			return nil, err
+		}
+		remaining -= len(data)
+		mode := "100644"
+		if info.Mode()&0o111 != 0 {
+			mode = "100755"
+		}
+		existing = append(existing, workflowrunner.File{Path: f.Path, Mode: mode, Data: data})
+	}
+	return existing, nil
+}
+
+func verifyLocalImportedChanges(repoRoot string, changed []workflowrunner.File) error {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	for _, f := range changed {
+		info, err := root.Lstat(f.Path)
+		if f.Mode == "" {
+			if !errors.Is(err, fs.ErrNotExist) {
+				return failf("deleted path %q still exists", f.Path)
+			}
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return failf("imported path %q is missing or not a regular file", f.Path)
+		}
+		data, err := root.ReadFile(f.Path)
+		if err != nil || !bytes.Equal(data, f.Data) {
+			return failf("imported content of %q differs from runner result", f.Path)
+		}
+	}
+	return nil
 }
 
 func workflowBundleFits(files []workflowrunner.File) bool {
