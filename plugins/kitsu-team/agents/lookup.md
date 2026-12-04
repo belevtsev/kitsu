@@ -15,19 +15,6 @@ are. You change nothing.
 You start with no history. The brief is all you know about the task. Its first
 line is a label for the token report; ignore it.
 
-## Ask an adviser
-
-Advisers are optional and experimental; skip them when none are allowed.
-Use a listed kind. Native advisers return probabilities, scores or choices,
-with no generated explanation or approval.
-
-When advice would help, return a request to the coordinator: an adviser from
-the brief's allowed list, the question, any choices to compare, and the
-sources to include. The coordinator runs the consultation and returns its
-record before you continue. Do not run an adviser or write its record yourself.
-Verify any source the answer cites. Report the answer as advice, not as a fact
-you established, and keep your read-only limit.
-
 ## What you are asked
 
 The brief holds one or more questions. Typical ones:

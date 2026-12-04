@@ -103,7 +103,7 @@ func uxPrintLeaf(cfg Config, c uxCommand) error {
 		fmt.Fprintf(cfg.Out, "\nPreferred replacement: kitsu %s. Legacy argument rules below still apply.\n", c.replacement)
 	}
 	var seen []string
-	descriptions := map[string]string{"role": "specialist role id, or coordinator where supported", "task": "task name: lowercase words joined by hyphens", "skill": "catalog id, unique skill name, or original absolute path", "adviser": "name of an explicitly configured experimental adviser", "id": "check or consultation id, as appropriate", "tree": "starting Git tree or revision", "key": "CLI preference key; currently host", "value": "preference value; host accepts codex or claude", "program": "executable run directly without a shell", "argument": "argument passed unchanged to the check program", "text": "explicit explanation of this recorded decision", "workflow": "full for an existing task folder, or small for lightweight history", "stage": "stage of the role making this request", "file": "JSON request file, or - to read standard input", "disposition": "accept, reject or defer the consultation, with an explicit reason"}
+	descriptions := map[string]string{"role": "specialist role id, or coordinator where supported", "task": "task name: lowercase words joined by hyphens", "skill": "catalog id, unique skill name, or original absolute path", "id": "check id", "tree": "starting Git tree or revision", "key": "CLI preference key; currently host", "value": "preference value; host accepts codex or claude", "program": "executable run directly without a shell", "argument": "argument passed unchanged to the check program", "text": "explicit explanation of this recorded decision", "workflow": "full for an existing task folder, or small for lightweight history", "stage": "stage of the role making this request", "file": "JSON request file, or - to read standard input"}
 	descriptions["action"] = "next judgment action returned by task next"
 	descriptions["outcome"] = "requested finish for the task"
 	descriptions["host"] = "codex or claude; legacy aliases require explicit host selection"
@@ -148,9 +148,6 @@ func uxPrintLeaf(cfg Config, c uxCommand) error {
 	if strings.HasSuffix(c.path, " edit") {
 		fmt.Fprintln(cfg.Out, "\nEditor: F1 opens field help; Save applies the preview; Cancel writes nothing.\nCtrl+C exits 130 without saving. Requires a terminal; scripts use set with --json.")
 	}
-	if c.path == "adviser ask" {
-		fmt.Fprintln(cfg.Out, "\nRequest: CLI advisers accept version 1 advice/decision JSON; native advisers\naccept decision, score and boolean requests (version 2 for score/boolean).\nThe call may execute a configured CLI or contact an enabled experimental API.\nThe complete exchange is recorded. Answers provide no automatic approval.")
-	}
 	if c.path == "gate uninstall" {
 		fmt.Fprintln(cfg.Out, "\nRemoval: records are retained. --purge deletes shared check and token records\nonly after all Kitsu hook calls are detached. Task history and configuration stay.")
 	}
@@ -167,7 +164,7 @@ func uxPrintRootHelp(cfg Config, all bool) error {
 	for _, group := range uxGroups {
 		fmt.Fprintf(cfg.Out, "  %-12s %s\n", group[0], group[1])
 	}
-	fmt.Fprintln(cfg.Out, "  version      Print build identity\n\nExamples:\n  kitsu agent check --host codex\n  kitsu task start \"Describe the change\" --host codex\n  kitsu config set host codex --global\n\nHelp: kitsu <group> --help; kitsu help <group> <command>\nUse `kitsu help --all` for compatibility aliases and agent integrations.")
+	fmt.Fprintln(cfg.Out, "  version      Print build identity\n\nExamples:\n  kitsu work \"Fix CSV quoting\" --branch feat/csv --detach --pr\n  kitsu queue run --concurrency 2 --max-tokens 500000\n  kitsu agent check --host codex\n\nHelp: kitsu <group> --help; kitsu help <group> <command>\nUse `kitsu help --all` for compatibility aliases and agent integrations.")
 	if all {
 		fmt.Fprintln(cfg.Out, "\nCompatibility aliases and advanced integrations:")
 		for _, c := range commands() {
