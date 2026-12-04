@@ -51,8 +51,8 @@ func Inspect(ctx context.Context, options Options) (Report, error) {
 }
 
 func inspect(ctx context.Context, options Options, system string) (Report, error) {
-	if options.Host != "codex" && options.Host != "claude" {
-		return Report{}, errors.New("onboarding requires host codex or claude")
+	if options.Host != "codex" && options.Host != "claude" && options.Host != "agy" {
+		return Report{}, errors.New("onboarding requires host codex, claude or agy")
 	}
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
@@ -93,6 +93,9 @@ func inspect(ctx context.Context, options Options, system string) (Report, error
 	case !errors.Is(repoErr, gitx.ErrNotRepo):
 		report.add(Check{ID: "checkout", Status: "fail", Summary: "Cannot inspect the Git checkout", Detail: repoErr.Error(), Actions: []string{"Run git status here and resolve the reported error."}})
 	}
+	if options.Host == "agy" {
+		return finishAgyInspect(ctx, report, repo, repoErr)
+	}
 	state := readSettings(options.Host, home, root, dir, system)
 	if state.problem != "" {
 		report.add(Check{ID: "host_settings", Status: "fail", Summary: "Host settings cannot be verified", Detail: state.problem, Actions: []string{"Repair the indicated host settings; no settings contents were printed."}})
@@ -108,6 +111,27 @@ func inspect(ctx context.Context, options Options, system string) (Report, error
 		actions = append(actions, "Review each Kitsu hook in /hooks and trust only the definitions you approve; installation alone does not grant trust.")
 	}
 	report.add(Check{ID: "hook_runtime", Status: "warn", Summary: "Host runtime verification is still required", Detail: detail, Actions: actions})
+	report.add(gitCheck(ctx, repo, repoErr))
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
+	return report, nil
+}
+
+func finishAgyInspect(ctx context.Context, report Report, repo *gitx.Repo, repoErr error) (Report, error) {
+	report.add(Check{
+		ID:      "plugin",
+		Status:  "pass",
+		Summary: "Headless Antigravity CLI orchestration needs no Kitsu plugin",
+		Detail:  "Kitsu runs agy workers directly with --sandbox, scoped --settings and --json-schema.",
+	})
+	report.add(Check{
+		ID:      "hook_runtime",
+		Status:  "warn",
+		Summary: "Host runtime verification is still required",
+		Detail:  "Authentication, model access and live orchestration were not tested.",
+		Actions: []string{"Run agy models to verify authentication and available models."},
+	})
 	report.add(gitCheck(ctx, repo, repoErr))
 	if err := ctx.Err(); err != nil {
 		return Report{}, err

@@ -100,7 +100,7 @@ func (o roleSelectionChange) editHost(config *roles.Config) (string, error) {
 		return host, nil
 	}
 	if !uxValidHost(o.host) {
-		return "", usagef("select --host codex|claude")
+		return "", usagef("select --host codex|claude|agy")
 	}
 	return o.host, nil
 }

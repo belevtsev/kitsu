@@ -14,7 +14,7 @@ import (
 
 func runSkills(ctx context.Context, cfg Config, args []string) error {
 	if len(args) == 0 || args[0] != "list" && args[0] != "resolve" {
-		return usagef("usage: kitsu skills list --host claude|codex [--root <directory>] [--json] | resolve <role> --host claude|codex [--task <task>] [--workflow full|small] [--root <directory>] [--json]")
+		return usagef("usage: kitsu skills list --host claude|codex|agy [--root <directory>] [--json] | resolve <role> --host claude|codex|agy [--task <task>] [--workflow full|small] [--root <directory>] [--json]")
 	}
 	flags := newFlags("skills " + args[0])
 	host := flags.String("host", "", "")
@@ -31,7 +31,7 @@ func runSkills(ctx context.Context, cfg Config, args []string) error {
 		return err
 	}
 	if uxFlagSet(flags, "host") && !uxValidHost(*host) {
-		return usagef("--host must be codex or claude")
+		return usagef("--host must be codex, claude, or agy")
 	}
 	if err := validateSkillArguments(p, args[0], *host); err != nil {
 		return err
@@ -59,7 +59,7 @@ func validateSkillArguments(p parsed, mode, host string) error {
 	validList := mode == "list" && uxValidHost(host) && len(p.pos) == 0
 	validResolution := mode == "resolve" && (host == "" || uxValidHost(host)) && len(p.pos) == 1
 	if p.dash || !validList && !validResolution {
-		return usagef("skills %s requires --host claude|codex and %s; see `kitsu skills --help`", mode, map[string]string{"list": "no role", "resolve": "one role"}[mode])
+		return usagef("skills %s requires --host claude|codex|agy and %s; see `kitsu skills --help`", mode, map[string]string{"list": "no role", "resolve": "one role"}[mode])
 	}
 	return nil
 }
@@ -103,7 +103,7 @@ func roleSkillHost(config *roles.Config, host, role string) (string, error) {
 		return config.SpecialistHost(host, role)
 	}
 	if !uxValidHost(host) {
-		return "", fmt.Errorf("coordinator skills require --host codex|claude")
+		return "", fmt.Errorf("coordinator skills require --host codex|claude|agy")
 	}
 	return host, nil
 }
@@ -178,7 +178,7 @@ func skillsHelp() string {
 	return alignedHelp(
 		[2]string{"list", "print existing host skill metadata and discovery warnings"},
 		[2]string{"resolve <role>", "resolve configured skill references for this role, including coordinator"},
-		[2]string{"--host claude|codex", "select the native host inventory; required"},
+		[2]string{"--host claude|codex|agy", "select the native host inventory; required"},
 		[2]string{"--root <directory>", "add an explicit skill collection or directory with SKILL.md; repeat for more"},
 		[2]string{"--task <task>", "with resolve: record the selection for this task; without it, read only"},
 		[2]string{"--workflow full|small", "with resolve and --task: select the receipt location; defaults to full"},

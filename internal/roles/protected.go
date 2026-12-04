@@ -7,7 +7,7 @@ import "strings"
 func HostConfigurationPath(name string) bool {
 	for component := range strings.SplitSeq(strings.ToLower(name), "/") {
 		switch strings.TrimRight(component, " .") {
-		case ".claude", ".codex", ".agents", ".mcp.json", "agents.md", "claude.md", "claude.local.md":
+		case ".claude", ".codex", ".agents", ".gemini", ".mcp.json", "agents.md", "claude.md", "claude.local.md":
 			return true
 		}
 	}

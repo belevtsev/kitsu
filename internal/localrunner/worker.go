@@ -18,6 +18,7 @@ import (
 
 	"github.com/belevtsev/kitsu/v3/internal/onboarding"
 	"github.com/belevtsev/kitsu/v3/internal/proc"
+	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/workflowrunner"
 )
 
@@ -44,7 +45,7 @@ type answer struct {
 func (a attempt) work(ctx context.Context, dir, tree string, files []workflowrunner.File, got *workflowrunner.Receipt) error {
 	job := a.Job
 	program, native := onboarding.HostExecutable(job.Host)
-	if job.Host != "codex" && job.Host != "claude" || !native {
+	if !slices.Contains(roles.Hosts, job.Host) || !native {
 		return fmt.Errorf("the role %s needs the program %q on an absolute PATH entry", job.Role, job.Host)
 	}
 	if strings.TrimSpace(job.Prompt) == "" || !object(job.Schema) {
@@ -103,7 +104,7 @@ func (a attempt) runWorkerWithRetries(ctx context.Context, program, dir, tree st
 func (a attempt) runWorkerOnce(ctx context.Context, program, dir, tree string) (*answer, error, bool) {
 	job := a.Job
 	said := &answer{}
-	args, parse, finish, err := launch(job, a.Offer.Policy.Checks, dir, tree, said)
+	args, stdin, parse, finish, err := launch(job, a.Offer.Policy.Checks, dir, tree, said)
 	if err != nil {
 		return nil, err, false
 	}
@@ -111,7 +112,7 @@ func (a attempt) runWorkerOnce(ctx context.Context, program, dir, tree string) (
 	defer cancel()
 	events := &stream{parse: parse, cancel: cancel}
 	ended := proc.Run(runCtx, proc.Spec{Path: program, Args: args, Dir: tree, Env: workerEnvironment(),
-		Stdin: strings.NewReader(job.Prompt), Stdout: events, StderrLimit: 8 << 10, WaitDelay: drain})
+		Stdin: stdin, Stdout: events, StderrLimit: 8 << 10, WaitDelay: drain})
 	events.consume()
 	fmt.Fprintf(os.Stderr, "%s\n%s: status %d, %v\n", ended.Stderr, job.Host, ended.Code, ended.Err)
 	switch {
@@ -152,6 +153,7 @@ func diagnose(text string) string {
 	for _, kind := range [][2]string{
 		{"not logged in", "the host is not signed in"}, {"authentication", "the host is not signed in"},
 		{"unauthorized", "the host is not signed in"}, {"/login", "the host is not signed in"},
+		{"invalid model selection", "the assigned model or effort is not supported by the host"},
 		{"sandbox", "the host's permissions blocked the assignment"}, {"permission", "the host's permissions blocked the assignment"},
 		{"quota", "a limit of the host was reached"}, {"limit", "a limit of the host was reached"},
 	} {
@@ -172,12 +174,14 @@ var passed = []string{
 	"SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT",
 	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
 	"CODEX_HOME", "CODEX_API_KEY", "OPENAI_API_KEY", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
+	"GEMINI_API_KEY", "GOOGLE_API_KEY",
 }
 
 func workerEnvironment() []string {
 	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(strings.ToUpper(kv), "=")
-		return !slices.Contains(passed, name) && !strings.HasPrefix(name, "LC_") && !strings.HasPrefix(name, "XDG_")
+		return !slices.Contains(passed, name) && !strings.HasPrefix(name, "LC_") && !strings.HasPrefix(name, "XDG_") &&
+			!strings.HasPrefix(name, "AGY_") && !strings.HasPrefix(name, "ANTIGRAVITY_")
 	})
 }
 

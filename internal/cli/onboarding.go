@@ -37,13 +37,16 @@ func parseOnboardingArgs(args []string, start bool) (onboardingArgs, error) {
 		return options, err
 	}
 	if options.host == "" {
-		return options, usagef("select --host codex|claude or save a preference with `kitsu config set host <host>`")
+		return options, usagef("select --host codex|claude|agy or save a preference with `kitsu config set host <host>`")
 	}
 	if !start {
 		if len(p.pos) != 0 || p.dash {
 			return options, usagef("agent check takes no arguments")
 		}
 		return options, nil
+	}
+	if options.host == "agy" {
+		return options, usagef("task start opens an interactive codex or claude session with the Kitsu plugin; use `kitsu work` for headless agy runs")
 	}
 	if err := options.validateLimits(flags); err != nil {
 		return options, err
@@ -66,6 +69,19 @@ func bindOnboardingHost(flags *flag.FlagSet, value *string) {
 			return errors.New("select exactly one --host")
 		}
 		if !uxValidHost(host) {
+			return errors.New("host must be codex, claude, or agy")
+		}
+		*value = host
+		return nil
+	})
+}
+
+func bindPluginHost(flags *flag.FlagSet, value *string) {
+	flags.Func("host", "", func(host string) error {
+		if *value != "" {
+			return errors.New("select exactly one --host")
+		}
+		if host != "codex" && host != "claude" {
 			return errors.New("host must be codex or claude")
 		}
 		*value = host
@@ -126,7 +142,11 @@ func runUXAgentCheck(ctx context.Context, cfg Config, args []string) error {
 	} else {
 		printOnboarding(cfg.Out, report)
 		if report.Ready {
-			fmt.Fprintf(cfg.Out, "\nStart: kitsu task start \"Describe the change\" --host %s\n", report.Host)
+			if report.Host == "agy" {
+				fmt.Fprintln(cfg.Out, "\nStart: kitsu work \"Describe the change\"")
+			} else {
+				fmt.Fprintf(cfg.Out, "\nStart: kitsu task start \"Describe the change\" --host %s\n", report.Host)
+			}
 		} else {
 			fmt.Fprintln(cfg.Out, "\nFollow the setup steps above, then repeat agent check.")
 		}
