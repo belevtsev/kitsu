@@ -107,6 +107,9 @@ func guardReason(ctx context.Context, call toolCall) (string, bool) {
 		if why := guardCheckTrust(ctx, repo, command); why != "" {
 			return why, true
 		}
+		if localRunnerKeyRef.MatchString(command) {
+			return localRunnerGuardReason, true
+		}
 		if writesPrivateStore(command) {
 			return "Only Kitsu and the developer change the task ledger and the local approvals. Read task state with kitsu task show.", true
 		}
@@ -125,12 +128,17 @@ func guardReason(ctx context.Context, call toolCall) (string, bool) {
 		paths = patchPaths(command)
 	}
 	reason := editReason(ctx, repo, dir, paths)
-	return reason, reason == checkTrustEditReason
+	return reason, reason == checkTrustEditReason || reason == localRunnerGuardReason
 }
 
-// privateStore matches a path in the task ledger or the local approvals. A
-// saved review and an approval are plain files, so a redirect could forge one.
-var privateStore = regexp.MustCompile(`[/\\]kitsu-stages\b|\bkitsu-stages[/\\]|\bkitsu[/\\]check-trust\b`)
+// privateStore matches a path in the task ledger, the local approvals, or the
+// local runner's job cache. A saved review, approval, or local receipt is a
+// plain file, so a redirect could forge one.
+var privateStore = regexp.MustCompile(`[/\\]kitsu-stages\b|\bkitsu-stages[/\\]|\bkitsu[/\\]check-trust\b|\bkitsu[/\\]local-runner\b`)
+
+// localRunnerKeyRef matches any shell mention of the local runner's private
+// signing key. Unlike the task ledger, an agent has no reason to read it.
+var localRunnerKeyRef = regexp.MustCompile(`(?i)\blocal-runner\.key\b`)
 
 // writesPrivateStore says whether a shell command names such a path and does
 // more than read it. Reads stay possible: a bug ticket lives in the ledger.
@@ -150,7 +158,10 @@ func guardRepository(repo *gitx.Repo) bool {
 	return declarationErr == nil || rolesErr == nil || hasLocalHarnessTasks(repo)
 }
 
-const checkTrustEditReason = "The developer manages local check approvals in their own terminal."
+const (
+	checkTrustEditReason   = "The developer manages local check approvals in their own terminal."
+	localRunnerGuardReason = "Only Kitsu manages the local runner signing key and job records."
+)
 
 // editReason says why an edit of paths, relative to dir or absolute, needs
 // the user. A path is compared as the file system sees it, with each folder
@@ -160,53 +171,71 @@ func editReason(ctx context.Context, repo *gitx.Repo, dir string, paths []string
 	if len(paths) == 0 {
 		return ""
 	}
-	var guarded [][2]string
-	if configDir, err := os.UserConfigDir(); err == nil {
-		guarded = append(guarded, [2]string{filepath.Join(configDir, "kitsu", "check-trust"), checkTrustEditReason})
-	}
 	protected := guardRepository(repo)
-	if protected {
-		hooks, _, _ := repo.HooksDir(ctx)
-		const hook = "This edit changes a git hook of this clone, and the git hooks of kitsu judge each commit and push."
-		guarded = append(guarded, [][2]string{
-			{filepath.Join(repo.Root, decl.FileName), "This edit changes kitsu.toml, and with it the checks this repository requires before a commit or a push."},
-			{filepath.Join(repo.Root, "kitsu-advisers.toml"), "This edit changes adviser commands, model selections, role access or required consultations."},
-			{filepath.Join(repo.Root, "kitsu-roles.toml"), "This edit changes role models, reasoning effort or write limits."},
-			{filepath.Join(repo.GitDir, uxCheckoutConfigFile), "This edit changes this checkout's CLI host preference."},
-			{filepath.Join(repo.CommonDir, "hooks"), hook},
-			{hooks, hook},
-			{filepath.Join(repo.CommonDir, "config"), "This edit changes the git configuration of this clone, which names the hooks git runs."},
-			{filepath.Join(repo.GitDir, "kitsu-stages"), "This edit changes the private Kitsu task ledger."},
-			{filepath.Join(repo.CommonDir, "info", "exclude"), "This edit changes Git's local ignore policy."},
-			{filepath.Join(repo.GitDir, "info", "exclude"), "This edit changes Git's local ignore policy."},
-			{filepath.Join(repo.CommonDir, "kitsu"), "This edit changes the records of kitsu, which hold the passing runs that the commit gate reads."},
-		}...)
-	}
+	guarded := guardedEditPaths(ctx, repo, protected)
 	for _, path := range paths {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(dir, path)
 		}
-		// Configuration creation must be guarded before a target inode exists.
-		for _, g := range guarded {
-			if g[0] == "" {
-				continue
-			}
-			if rel, err := filepath.Rel(g[0], path); err == nil && filepath.IsLocal(rel) {
-				return g[1]
-			}
-		}
-		for at, above := filepath.Clean(path), ""; at != above; at, above = filepath.Dir(at), at {
-			info, err := os.Stat(at)
-			for _, g := range guarded {
-				if target, targetErr := os.Stat(g[0]); err == nil && targetErr == nil && os.SameFile(info, target) {
-					return g[1]
-				}
-			}
+		if reason := matchGuardedPath(path, guarded); reason != "" {
+			return reason
 		}
 		// Keep the specific diagnostic for aliases of a known guarded path.
 		if rel, err := filepath.Rel(repo.Root, path); protected && err == nil && filepath.IsLocal(rel) &&
 			!strings.HasPrefix(filepath.ToSlash(rel), ".git/") && roles.ProtectedWorkflowPath(filepath.ToSlash(rel)) {
 			return "This edit changes a protected host, workflow, or Git control path."
+		}
+	}
+	return ""
+}
+
+func guardedEditPaths(ctx context.Context, repo *gitx.Repo, protected bool) [][2]string {
+	var guarded [][2]string
+	if configDir, err := os.UserConfigDir(); err == nil {
+		guarded = append(guarded,
+			[2]string{filepath.Join(configDir, "kitsu", "check-trust"), checkTrustEditReason},
+			[2]string{filepath.Join(configDir, "kitsu", "local-runner.key"), localRunnerGuardReason},
+		)
+	}
+	if cacheDir, err := os.UserCacheDir(); err == nil {
+		guarded = append(guarded, [2]string{filepath.Join(cacheDir, "kitsu", "local-runner"), localRunnerGuardReason})
+	}
+	if !protected {
+		return guarded
+	}
+	hooks, _, _ := repo.HooksDir(ctx)
+	const hook = "This edit changes a git hook of this clone, and the git hooks of kitsu judge each commit and push."
+	return append(guarded, [][2]string{
+		{filepath.Join(repo.Root, decl.FileName), "This edit changes kitsu.toml, and with it the checks this repository requires before a commit or a push."},
+		{filepath.Join(repo.Root, "kitsu-advisers.toml"), "This edit changes adviser commands, model selections, role access or required consultations."},
+		{filepath.Join(repo.Root, "kitsu-roles.toml"), "This edit changes role models, reasoning effort or write limits."},
+		{filepath.Join(repo.GitDir, uxCheckoutConfigFile), "This edit changes this checkout's CLI host preference."},
+		{filepath.Join(repo.CommonDir, "hooks"), hook},
+		{hooks, hook},
+		{filepath.Join(repo.CommonDir, "config"), "This edit changes the git configuration of this clone, which names the hooks git runs."},
+		{filepath.Join(repo.GitDir, "kitsu-stages"), "This edit changes the private Kitsu task ledger."},
+		{filepath.Join(repo.CommonDir, "info", "exclude"), "This edit changes Git's local ignore policy."},
+		{filepath.Join(repo.GitDir, "info", "exclude"), "This edit changes Git's local ignore policy."},
+		{filepath.Join(repo.CommonDir, "kitsu"), "This edit changes the records of kitsu, which hold the passing runs that the commit gate reads."},
+	}...)
+}
+
+func matchGuardedPath(path string, guarded [][2]string) string {
+	// Configuration creation must be guarded before a target inode exists.
+	for _, g := range guarded {
+		if g[0] == "" {
+			continue
+		}
+		if rel, err := filepath.Rel(g[0], path); err == nil && filepath.IsLocal(rel) {
+			return g[1]
+		}
+	}
+	for at, above := filepath.Clean(path), ""; at != above; at, above = filepath.Dir(at), at {
+		info, err := os.Stat(at)
+		for _, g := range guarded {
+			if target, targetErr := os.Stat(g[0]); err == nil && targetErr == nil && os.SameFile(info, target) {
+				return g[1]
+			}
 		}
 	}
 	return ""

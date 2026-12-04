@@ -47,8 +47,11 @@ func TestLocalRunSendsFailedChecksAndFindingsBackToTheDeveloper(t *testing.T) {
 	if !strings.Contains(developer[0].Prompt, "Fix the code, not the gate") || !strings.Contains(reviewer[0].Prompt, "weakened or removed") {
 		t.Errorf("the workers were not told to leave the checks as strong as they were:\n%s\n%s", developer[0].Prompt, reviewer[0].Prompt)
 	}
-	if !strings.Contains(developer[1].Prompt, "failed_assertion") || !strings.Contains(developer[2].Prompt, "has no final newline") {
-		t.Errorf("a repair was not told what failed:\n%s\n%s", developer[1].Prompt, developer[2].Prompt)
+	if !strings.Contains(developer[1].Prompt, "failed_assertion") || !strings.Contains(developer[1].Prompt, "failed_logs") || !strings.Contains(developer[2].Prompt, "has no final newline") {
+		t.Errorf("a repair was not told what failed with its check output:\n%s\n%s", developer[1].Prompt, developer[2].Prompt)
+	}
+	if !strings.Contains(reviewer[0].Prompt, "review_diff_text") || !strings.Contains(reviewer[0].Prompt, "+hello") {
+		t.Errorf("the reviewer did not receive an inline unified diff:\n%s", reviewer[0].Prompt)
 	}
 	for _, call := range append(developer, reviewer...) {
 		names := strings.ToUpper(strings.Join(call.Env, " ")) // Windows spells it Path.
@@ -69,6 +72,25 @@ func TestLocalRunSendsFailedChecksAndFindingsBackToTheDeveloper(t *testing.T) {
 	}
 	if show := r.Kitsu("task", "show", "greeting"); !strings.Contains(show.Output(), "repository checks: passed (runner: local)") {
 		t.Errorf("the saved task lost its local evidence:\n%s", show.Output())
+	}
+	receipt := r.Kitsu("task", "receipt", "greeting", "--markdown")
+	for _, want := range []string{
+		"Runner-signed review (runner: local) has no open findings.",
+		"| `unit` | Passed |",
+		"| `lint` | Passed |",
+	} {
+		if receipt.Code != 0 || !strings.Contains(receipt.Stdout, want) {
+			t.Errorf("receipt missing %q (exit %d):\n%s", want, receipt.Code, receipt.Output())
+		}
+	}
+	// Passing local-run checks must satisfy the Git gate for a plain git commit.
+	if init := r.Kitsu("init"); init.Code != 0 {
+		t.Fatalf("kitsu init failed: %s", init.Output())
+	}
+	r.Git("add", "-A")
+	r.Git("commit", "-m", "Add greeting")
+	if afterCommit := r.Kitsu("task", "receipt", "greeting", "--markdown"); afterCommit.Code != 0 || !strings.Contains(afterCommit.Stdout, "Verified commit `") {
+		t.Errorf("receipt did not link plain git commit (exit %d):\n%s", afterCommit.Code, afterCommit.Output())
 	}
 }
 
@@ -137,5 +159,38 @@ func TestLocalRunIsRefusedInsideTheSandboxOfACodexChat(t *testing.T) {
 	}
 	if show := r.Kitsu("task", "show", "sandboxed"); show.Code == 0 || len(calls("codex"))+len(calls("claude")) != 0 {
 		t.Fatalf("a refused run saved a task or started a host:\n%s", show.Output())
+	}
+}
+
+func TestLocalRunExplainsUncommittedDeclaration(t *testing.T) {
+	r := localRunRepo(t, kitsutest.Demo(t))
+	r.Write("kitsu.toml", kitsutest.DemoDeclaration+"\n[[check]]\nid = \"extra\"\nrun = [\"sh\", \"lint.sh\"]\n")
+	approveCIRepo(t, r)
+	got := r.Kitsu("task", "run", "--local", "Verify the demo", "--id", "uncommitted", "--entry", "verify")
+	if got.Code == 0 || !strings.Contains(got.Output(), "commit kitsu.toml") {
+		t.Fatalf("uncommitted kitsu.toml did not give actionable guidance, exit %d:\n%s", got.Code, got.Output())
+	}
+}
+
+func TestLocalRunSuppliesSelectedSkillsToWorkers(t *testing.T) {
+	r := kitsutest.Demo(t)
+	r.Write(".agents/skills/greet-style/SKILL.md", "---\nname: greet-style\ndescription: Format greetings cleanly.\n---\nAlways greet politely.\n")
+	r.Write("kitsu-roles.toml", strings.Replace(localRunRoles, "[roles.developer]\nhost = \"codex\"\n", "[roles.developer]\nhost = \"codex\"\nskills = [\"greet-style\"]\n", 1))
+	r.Git("add", "-A")
+	r.Git("commit", "-qm", "Add developer skill")
+	r.Setenv("LOCALAPPDATA", r.Home+"/cache")
+	approveCIRepo(t, r)
+
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"codex":  {{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed}},
+		"claude": {{Diff: true, Result: approved}},
+	})
+	got := r.Kitsu("task", "run", "--local", "Add a greeting", "--id", "skilled")
+	if got.Code != 0 || !strings.Contains(got.Output(), "next done") {
+		t.Fatalf("skilled local run failed, exit %d:\n%s", got.Code, got.Output())
+	}
+	dev := calls("codex")
+	if len(dev) != 1 || !strings.Contains(dev[0].Prompt, "selected_skills") || !strings.Contains(dev[0].Prompt, "Always greet politely.") {
+		t.Fatalf("local developer did not receive verified selected skill:\n%v", dev)
 	}
 }

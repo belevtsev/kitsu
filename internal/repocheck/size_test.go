@@ -11,8 +11,8 @@ import (
 // Keep separate budgets for the gate and its supporting subsystems.
 // Test files and testdata do not count.
 const (
-	maxCoreLines         = 6431 // Includes strict pre-push framing with a denial of dropped input, held index copies and protections for runner approvals, local check approvals, host notices and the task ledger.
-	maxRolesLines        = 4430 // Existing per-host settings, single-host assignments and repository role initialization.
+	maxCoreLines         = 6457 // Includes strict pre-push framing with a denial of dropped input, held index copies and protections for runner approvals, local check approvals, host notices, the task ledger and the local runner key and cache.
+	maxRolesLines        = 4433 // Existing per-host settings, single-host assignments, repository role initialization and Claude context-suffix matching.
 	maxAdviserLines      = 4040 // Includes native advice and private configured story intake.
 	maxSkillLines        = 2000
 	maxUXLines           = 3790 // Shared routing, help, install defaults, forms, completion and approval.
@@ -23,7 +23,7 @@ const (
 	maxStateLines        = 750  // Bounded coordinator projections, retained baselines and section deltas.
 	maxVerificationLines = 2200 // Behavioral plans, shared history and current local task observations.
 	maxInsightLines      = 3000 // Read-only workflow diagnostics, optional notes and explicit budget metadata.
-	maxConfiguredLines   = 3004 // Persisted role orchestration, the supervised runner protocol and the interface a runner implements.
+	maxConfiguredLines   = 3158 // Persisted role orchestration, the supervised runner protocol, runner interface, repair failure logs, inline reviewer diffs and verified local skill delivery.
 	maxLocalRunnerLines  = 1500 // Jobs of a configured task on the developer's machine: checks now, headless agents next.
 )
 
@@ -120,7 +120,7 @@ func TestGoCodeStaysWithinItsSizeLimits(t *testing.T) {
 	t.Logf("coordinator state: %d of %d lines", states, maxStateLines)
 	t.Logf("task verification: %d of %d lines", verificationLines, maxVerificationLines)
 	t.Logf("workflow insights: %d of %d lines", insightLines, maxInsightLines)
-	const maxHarnessLines = 5961 // Includes PR repair, feature acceptance, verification order, reviewer input, the one-command task, receipt traces of replaced criteria and added authority, plain git commits and the pinned PR base repository.
+	const maxHarnessLines = 5986 // Includes PR repair, feature acceptance, verification order, reviewer input, bounded review diffs, the one-command task, receipt traces of replaced criteria, runner-signed reviews and added authority, plain git commits and the pinned PR base repository.
 	t.Logf("task harness: %d of %d lines", harnessLines, maxHarnessLines)
 	const maxReleaseLines = 410 // Repository-only release assembly, integrity and publication.
 	t.Logf("release automation: %d of %d lines", releaseLines, maxReleaseLines)

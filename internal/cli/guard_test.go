@@ -246,3 +246,44 @@ func TestGuardKeepsHostEvidenceAndApprovalsOutOfAnAgentsShell(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardProtectsLocalRunnerKeyAndCache(t *testing.T) {
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "AppData", "LocalAppData"} {
+		t.Setenv(name, filepath.Join(home, name))
+	}
+	_, root := guardRepo(t, "")
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(configDir, "kitsu", "local-runner.key")
+	receiptPath := filepath.Join(cacheDir, "kitsu", "local-runner", "ATTEMPT1234567890", "receipt.json")
+	for _, path := range []string{keyPath, receiptPath} {
+		call := toolCall{Tool: "Edit", Dir: root}
+		call.Input.Path = path
+		if why, developerOnly := guardReason(t.Context(), call); why == "" || !developerOnly {
+			t.Errorf("guard accepted edit of %q: why=%q developerOnly=%v", path, why, developerOnly)
+		}
+	}
+	for _, command := range []string{
+		"cat " + keyPath,
+		"cp /tmp/fake " + keyPath,
+		"echo '{}' > " + receiptPath,
+	} {
+		call := toolCall{Tool: "Bash", Dir: root}
+		call.Input.Command = command
+		if why, developerOnly := guardReason(t.Context(), call); why == "" || !developerOnly {
+			t.Errorf("guard accepted shell command %q: why=%q developerOnly=%v", command, why, developerOnly)
+		}
+	}
+	readLog := toolCall{Tool: "Bash", Dir: root}
+	readLog.Input.Command = "cat " + filepath.Join(cacheDir, "kitsu", "local-runner", "ATTEMPT1234567890", "supervisor.log")
+	if why, _ := guardReason(t.Context(), readLog); why != "" {
+		t.Errorf("guard refused read-only log inspection: %q", why)
+	}
+}

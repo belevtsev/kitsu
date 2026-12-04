@@ -166,3 +166,24 @@ func TestChangesAreWhatDiffersFromTheCandidateWhateverTheWorkerDidToGit(t *testi
 		}
 	}
 }
+
+func TestCodexAccumulatesUsageAcrossTurns(t *testing.T) {
+	said := &answer{}
+	events := []string{
+		`{"type":"thread.started","thread_id":"thread-1"}`,
+		`{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":10,"reasoning_output_tokens":3}}`,
+		`{"type":"turn.completed","usage":{"input_tokens":250,"cached_input_tokens":200,"output_tokens":25,"reasoning_output_tokens":7}}`,
+	}
+	for _, line := range events {
+		if err := said.codex([]byte(line)); err != nil {
+			t.Fatalf("codex(%s): %v", line, err)
+		}
+	}
+	if !said.done || said.session != "thread-1" ||
+		said.usage["input_tokens"] != 350 ||
+		said.usage["cached_input_tokens"] != 240 ||
+		said.usage["output_tokens"] != 35 ||
+		said.usage["reasoning_output_tokens"] != 10 {
+		t.Fatalf("unexpected accumulated codex usage: done=%v session=%q usage=%v", said.done, said.session, said.usage)
+	}
+}

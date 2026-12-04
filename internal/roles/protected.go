@@ -39,6 +39,9 @@ func ObservedModelMatches(host, requested, observed string) bool {
 	if requested == observed || requested == "" {
 		return true
 	}
+	if host == "claude" && strings.HasPrefix(observed, requested+"[") {
+		return true
+	}
 	switch requested {
 	case "opus", "sonnet", "haiku":
 		return host == "claude" && strings.HasPrefix(observed, "claude-"+requested+"-")

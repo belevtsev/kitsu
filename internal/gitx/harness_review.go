@@ -3,6 +3,8 @@ package gitx
 import (
 	"context"
 	"fmt"
+
+	"github.com/belevtsev/kitsu/v3/internal/proc"
 )
 
 // ReviewCommit resolves a local commit and its original tree. Replacement
@@ -30,4 +32,24 @@ func (r *Repo) ReviewCommit(ctx context.Context, rev string) (string, string, er
 // without writing objects. Git can compare against it on an unborn branch.
 func (r *Repo) EmptyTreeID(ctx context.Context) (string, error) {
 	return r.git(ctx, nil, "hash-object", "-t", "tree", "--stdin")
+}
+
+// ReviewDiff returns a bounded unified diff between two local commits or trees
+// without replacement objects or external diff helpers.
+func (r *Repo) ReviewDiff(ctx context.Context, before, after string, limit int) (string, bool, error) {
+	result := proc.Run(ctx, proc.Spec{
+		Path:        "git",
+		Args:        []string{"-c", "core.fsmonitor=false", "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv", before, after, "--"},
+		Dir:         r.dir,
+		Env:         environment(false),
+		StdoutLimit: limit,
+		StderrLimit: 4096,
+	})
+	if result.Err != nil {
+		return "", false, result.Err
+	}
+	if result.Code != 0 {
+		return "", false, &Error{Args: []string{"diff"}, Code: result.Code, Stderr: string(result.Stderr)}
+	}
+	return string(result.Stdout), result.Overflow, nil
 }

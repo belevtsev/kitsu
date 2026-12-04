@@ -254,6 +254,9 @@ func bindWorkflowIntake(ctx context.Context, s *session, task *harness.Task, o w
 		return err
 	}
 	if task.RepositoryPolicy != s.workflowRunner.Offer().Policy.Declaration {
+		if o.local {
+			return failf("kitsu.toml differs from HEAD; commit kitsu.toml (or revert it) before starting a local run")
+		}
 		return failf("the opening kitsu.toml differs from the runner's reviewed check declaration")
 	}
 	if o.scope.Until != "plan" && o.scope.Until != "review" && o.scope.Entry != "verify" && len(task.Workflow.TestPolicy) == 0 && !task.Direct() {
