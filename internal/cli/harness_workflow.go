@@ -33,6 +33,8 @@ func workflowCommand() uxCommand {
 			uxOption("local", "", "run the jobs on this machine, gated by the approved checks of kitsu.toml"),
 			uxOption("detach", "", "start a detached background driver for a local run and return immediately"),
 			uxOption("branch", "name", "run a local task in an isolated Git worktree on a new branch and auto-clean on completion"),
+			uxOption("pr", "", "push the verified --branch and open a GitHub pull request with the Kitsu receipt"),
+			uxOption("draft", "", "open the pull request as a draft (implies --pr)"),
 			requireReviewFlag(),
 			uxOption("retry", "", "retry the current stage after resolving a reported problem"),
 			uxOption("release", "attempt", "reconcile an outstanding attempt with the runner operator’s release authorization"),
@@ -46,10 +48,10 @@ func workflowCommand() uxCommand {
 
 type workflowOptions struct {
 	harnessOptions
-	resume, release, branch         string
-	reworkMax                       int
-	maxTokens                       int64
-	approveAssertion, local, detach bool
+	resume, release, branch                    string
+	reworkMax                                  int
+	maxTokens                                  int64
+	approveAssertion, local, detach, pr, draft bool
 }
 
 func parseWorkflow(args []string) (workflowOptions, error) {
@@ -73,6 +75,8 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	f.BoolVar(&o.local, "local", false, "")
 	f.BoolVar(&o.detach, "detach", false, "")
 	f.StringVar(&o.branch, "branch", "", "")
+	f.BoolVar(&o.pr, "pr", false, "")
+	f.BoolVar(&o.draft, "draft", false, "")
 	o.bindLimitFlags(f)
 	p, err := parseArgs(f, args)
 	if err != nil {
@@ -93,6 +97,12 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	}
 	if o.detach && o.release != "" {
 		return o, usagef("--detach cannot be combined with --release")
+	}
+	if o.draft {
+		o.pr = true
+	}
+	if o.pr && o.branch == "" && o.resume == "" {
+		return o, usagef("--pr requires --branch <name> so Kitsu opens the pull request from an isolated branch")
 	}
 	if o.branch != "" {
 		if o.resume != "" || len(o.includes) > 0 {
@@ -217,13 +227,7 @@ func runConfiguredWorkflow(ctx context.Context, cfg Config, args []string) (err 
 			if step.again {
 				continue
 			}
-			if err := reportWorkflow(s, o, step); err != nil {
-				return err
-			}
-			if step.view.Next == "done" {
-				autoCleanTaskWorktree(ctx, s, o.id, o.json)
-			}
-			return nil
+			return finishWorkflowStep(ctx, s, o, step)
 		}
 		if err := launchWorkflowAttempt(ctx, s, o, step); err != nil {
 			return err
@@ -274,6 +278,10 @@ func workflowIntake(ctx context.Context, s *session, o workflowOptions) error {
 	}
 	if o.maxTokens > 0 {
 		task.Workflow.TokenLimit = o.maxTokens
+	}
+	if o.pr {
+		task.Workflow.CreatePR = true
+		task.Workflow.DraftPR = o.draft
 	}
 	if err := bindWorkflowIntake(ctx, s, &task, o, roleConfig.Tests); err != nil {
 		return err
@@ -400,6 +408,24 @@ type workflowStep struct {
 	deadline time.Time
 	again    bool
 	message  string
+	prURL    string
+}
+
+func finishWorkflowStep(ctx context.Context, s *session, o workflowOptions, step workflowStep) error {
+	if step.view.Next == "done" {
+		prURL, err := deliverTaskPR(ctx, s, o.id)
+		if err != nil {
+			return err
+		}
+		step.prURL = prURL
+	}
+	if err := reportWorkflow(s, o, step); err != nil {
+		return err
+	}
+	if step.view.Next == "done" {
+		autoCleanTaskWorktree(ctx, s, o.id, o.json)
+	}
+	return nil
 }
 
 func reportWorkflow(s *session, o workflowOptions, step workflowStep) error {
@@ -408,12 +434,18 @@ func reportWorkflow(s *session, o workflowOptions, step workflowStep) error {
 		if step.message != "" {
 			v["diagnostic"] = step.message
 		}
+		if step.prURL != "" {
+			v["pr_url"] = step.prURL
+		}
 		if err := printWorkflowReply(s, o, v); err != nil {
 			return err
 		}
 	} else {
 		if step.message != "" {
 			fmt.Fprintln(s.cfg.Err, step.message)
+		}
+		if step.prURL != "" {
+			fmt.Fprintf(s.cfg.Err, "Opened pull request: %s\n", step.prURL)
 		}
 		printWorkflowUsage(s, o.id)
 		if err := printHarness(s.cfg, o.harnessOptions, step.view); err != nil {

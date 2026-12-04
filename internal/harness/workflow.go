@@ -35,6 +35,8 @@ type Workflow struct {
 	Rework         int                                 `json:"rework"`
 	ReworkMax      int                                 `json:"rework_limit"`
 	TokenLimit     int64                               `json:"token_limit,omitempty"`
+	CreatePR       bool                                `json:"create_pr,omitempty"`
+	DraftPR        bool                                `json:"draft_pr,omitempty"`
 	Problem        string                              `json:"problem,omitempty"`
 }
 

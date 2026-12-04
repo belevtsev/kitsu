@@ -632,6 +632,9 @@ Options:
                            and return immediately
   --branch <name>          run a local task in an isolated Git worktree on a new
                            branch and auto-clean on completion
+  --pr                     push the verified --branch and open a GitHub pull
+                           request with the Kitsu receipt
+  --draft                  open the pull request as a draft (implies --pr)
   --require-review         require an independent review of the candidate
   --retry                  retry the current stage after resolving a reported
                            problem

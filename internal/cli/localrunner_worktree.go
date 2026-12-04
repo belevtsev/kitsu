@@ -9,12 +9,17 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/belevtsev/kitsu/v3/internal/localrunner"
 	"github.com/belevtsev/kitsu/v3/internal/store"
 )
 
-const managedWorktreesDir = "kitsu-worktrees"
+const (
+	managedWorktreesDir = "kitsu-worktrees"
+	archivedReceiptsDir = "kitsu-receipts"
+)
 
 type managedWorktree struct {
 	Task    string    `json:"task"`
@@ -25,6 +30,106 @@ type managedWorktree struct {
 
 func worktreeRecordPath(commonDir, taskID string) string {
 	return filepath.Join(commonDir, managedWorktreesDir, taskID+".json")
+}
+
+func archivedReceiptPath(commonDir, taskID string) string {
+	return filepath.Join(commonDir, archivedReceiptsDir, taskID+".md")
+}
+
+func listManagedWorktrees(commonDir string) []managedWorktree {
+	entries, err := os.ReadDir(filepath.Join(commonDir, managedWorktreesDir))
+	if err != nil {
+		return nil
+	}
+	var out []managedWorktree
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok {
+			continue
+		}
+		if wt, err := readManagedWorktree(commonDir, name); err == nil {
+			out = append(out, *wt)
+		}
+	}
+	return out
+}
+
+func archiveTaskReceipt(ctx context.Context, s *session, taskID string) string {
+	md, err := renderMarkdownReceipt(ctx, s, taskID)
+	if err != nil || md == "" {
+		return ""
+	}
+	path := archivedReceiptPath(s.repo.CommonDir, taskID)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return md
+	}
+	_ = store.WriteFile(path, []byte(md), 0o600)
+	return md
+}
+
+func deliverTaskPR(ctx context.Context, s *session, taskID string) (string, error) {
+	task := savedWorkflow(s, taskID)
+	if task == nil || task.Workflow == nil || !task.Workflow.CreatePR {
+		return "", nil
+	}
+	wt, err := readManagedWorktree(s.repo.CommonDir, taskID)
+	if err != nil || wt.Branch == "" {
+		return "", failf("cannot open pull request for task %s: no managed branch recorded", taskID)
+	}
+	body := archiveTaskReceipt(ctx, s, taskID)
+	if body == "" {
+		body = fmt.Sprintf("Automated Kitsu task `%s`.\n", taskID)
+	}
+	title := boundedSummary(strings.Join(strings.Fields(task.Request), " "), 72)
+	if title == "" {
+		title = "Kitsu task " + taskID
+	}
+	if err := s.repo.PushBranch(ctx, "origin", wt.Branch); err != nil {
+		return "", failf("push branch %s: %v", wt.Branch, err)
+	}
+	url, err := s.repo.CreatePullRequest(ctx, wt.Branch, title, body, task.Workflow.DraftPR)
+	if err != nil {
+		return "", failf("open pull request for %s: %v", wt.Branch, err)
+	}
+	return url, nil
+}
+
+func appendManagedWorktreeTaskViews(ctx context.Context, s *session, id string, views []uxTaskView) []uxTaskView {
+	seen := make(map[string]int, len(views))
+	for i := range views {
+		seen[views[i].Task] = i
+	}
+	if r, err := localrunner.Load(s.repo.Root); err == nil {
+		for i := range views {
+			if r.DriverRunning(views[i].Task) {
+				views[i].Running = true
+			}
+		}
+	}
+	for _, wt := range listManagedWorktrees(s.repo.CommonDir) {
+		if id != "" && wt.Task != id {
+			continue
+		}
+		if idx, exists := seen[wt.Task]; exists {
+			views[idx].Branch = wt.Branch
+			continue
+		}
+		wtSession, err := openAt(ctx, s.cfg, wt.Path, true)
+		if err != nil {
+			continue
+		}
+		wtViews, err := appendDailyTaskViews(ctx, wtSession, wt.Task, nil)
+		if err != nil || len(wtViews) == 0 {
+			continue
+		}
+		v := wtViews[0]
+		v.Branch = wt.Branch
+		if r, err := localrunner.Load(wtSession.repo.Root); err == nil {
+			v.Running = r.DriverRunning(wt.Task)
+		}
+		views = append(views, v)
+	}
+	return views
 }
 
 func readManagedWorktree(commonDir, taskID string) (*managedWorktree, error) {
@@ -118,6 +223,7 @@ func autoCleanTaskWorktree(ctx context.Context, s *session, taskID string, quiet
 	if err != nil {
 		return
 	}
+	archiveTaskReceipt(ctx, s, taskID)
 	mainRoot := filepath.Dir(s.repo.CommonDir)
 	if filepath.Base(s.repo.CommonDir) != ".git" {
 		return

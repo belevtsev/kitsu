@@ -327,6 +327,8 @@ type uxTaskView struct {
 	Task         string                `json:"task"`
 	Workflow     string                `json:"workflow"`
 	Stage        string                `json:"stage"`
+	Branch       string                `json:"branch,omitempty"`
+	Running      bool                  `json:"running,omitempty"`
 	Report       *change.Report        `json:"report,omitempty"`
 	Verification *taskVerificationView `json:"verification,omitempty"`
 	UsageBudget  []string              `json:"usage_budget_reference,omitempty"`
@@ -474,7 +476,14 @@ func uxPrintTasks(ctx context.Context, cfg Config, args []string, named bool) er
 
 func printTaskViews(cfg Config, views []uxTaskView, named bool) error {
 	for _, view := range views {
-		fmt.Fprintf(cfg.Out, "%s: %s (%s)\n", view.Task, view.Stage, view.Workflow)
+		status := ""
+		if view.Running {
+			status = " [running]"
+		}
+		fmt.Fprintf(cfg.Out, "%s: %s (%s)%s\n", view.Task, view.Stage, view.Workflow, status)
+		if view.Branch != "" {
+			fmt.Fprintln(cfg.Out, "  Branch:", decl.Plain(view.Branch))
+		}
 		if view.DailyError != "" {
 			fmt.Fprintln(cfg.Out, "  Daily record:", decl.Plain(view.DailyError))
 		}
@@ -546,6 +555,7 @@ func combinedTaskViews(ctx context.Context, s *session, id string) ([]uxTaskView
 	if dailyErr != nil && views == nil && id == "" && len(shared) > 0 {
 		views = shared
 	}
+	views = appendManagedWorktreeTaskViews(ctx, s, id, views)
 	if errors.Is(sharedErr, change.ErrNoFolder) && id != "" && len(views) > 0 {
 		sharedErr = nil
 	}

@@ -378,7 +378,7 @@ func printWorkflowReply(s *session, o workflowOptions, reply map[string]any) err
 		return printJSON(s.cfg, reply)
 	}
 	for key := range reply {
-		if !slices.Contains([]string{"task", "next", "verified", "repository_checks", "delivery", "review_findings", "workflow_problem", "diagnostic", "pause", "resume"}, key) {
+		if !slices.Contains([]string{"task", "next", "verified", "repository_checks", "delivery", "review_findings", "workflow_problem", "diagnostic", "pause", "resume", "pr_url"}, key) {
 			delete(reply, key)
 		}
 	}
