@@ -128,6 +128,9 @@ func runTaskLogs(ctx context.Context, cfg Config, args []string) error {
 	if err != nil {
 		return err
 	}
+	if s, _, err = resolveTaskWorktree(ctx, s, id); err != nil {
+		return failf("open task worktree: %v", err)
+	}
 	task, err := loadLocalTask(s, id)
 	if err != nil {
 		return err
@@ -157,6 +160,9 @@ func runTaskStop(ctx context.Context, cfg Config, args []string) error {
 	s, err := open(ctx, cfg, true)
 	if err != nil {
 		return err
+	}
+	if s, _, err = resolveTaskWorktree(ctx, s, id); err != nil {
+		return failf("open task worktree: %v", err)
 	}
 	task, err := loadLocalTask(s, id)
 	if err != nil {

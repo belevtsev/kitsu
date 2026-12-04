@@ -32,6 +32,7 @@ func workflowCommand() uxCommand {
 			uxOption("expect", "text", "require a reviewed assertion with -- PROGRAM ARGS"),
 			uxOption("local", "", "run the jobs on this machine, gated by the approved checks of kitsu.toml"),
 			uxOption("detach", "", "start a detached background driver for a local run and return immediately"),
+			uxOption("branch", "name", "run a local task in an isolated Git worktree on a new branch and auto-clean on completion"),
 			requireReviewFlag(),
 			uxOption("retry", "", "retry the current stage after resolving a reported problem"),
 			uxOption("release", "attempt", "reconcile an outstanding attempt with the runner operator’s release authorization"),
@@ -45,7 +46,7 @@ func workflowCommand() uxCommand {
 
 type workflowOptions struct {
 	harnessOptions
-	resume, release                 string
+	resume, release, branch         string
 	reworkMax                       int
 	maxTokens                       int64
 	approveAssertion, local, detach bool
@@ -71,6 +72,7 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	f.BoolVar(&o.json, "json", false, "")
 	f.BoolVar(&o.local, "local", false, "")
 	f.BoolVar(&o.detach, "detach", false, "")
+	f.StringVar(&o.branch, "branch", "", "")
 	o.bindLimitFlags(f)
 	p, err := parseArgs(f, args)
 	if err != nil {
@@ -91,6 +93,17 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	}
 	if o.detach && o.release != "" {
 		return o, usagef("--detach cannot be combined with --release")
+	}
+	if o.branch != "" {
+		if o.resume != "" || len(o.includes) > 0 {
+			return o, usagef("--branch starts a fresh worktree and cannot be combined with --resume or --include")
+		}
+		o.local = true
+		set := map[string]bool{}
+		f.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
+		if !set["commit"] && !set["until"] {
+			o.scope.Commit = true
+		}
 	}
 	if o.resume != "" {
 		if err := o.validateResume(f, p); err != nil {
@@ -140,12 +153,27 @@ func (o workflowOptions) validateResume(f *flag.FlagSet, p parsed) error {
 	return err
 }
 
+func openWorkflowSession(ctx context.Context, cfg Config, o workflowOptions) (*session, error) {
+	s, err := open(ctx, cfg, true)
+	if err != nil {
+		return nil, err
+	}
+	if o.branch != "" {
+		return createTaskWorktree(ctx, s, o.id, o.branch)
+	}
+	if o.resume != "" {
+		s, _, err = resolveTaskWorktree(ctx, s, o.id)
+		return s, err
+	}
+	return s, nil
+}
+
 func runConfiguredWorkflow(ctx context.Context, cfg Config, args []string) (err error) {
 	o, err := parseWorkflow(args)
 	if err != nil {
 		return err
 	}
-	s, err := open(ctx, cfg, true)
+	s, err := openWorkflowSession(ctx, cfg, o)
 	if err != nil {
 		return err
 	}
@@ -189,7 +217,13 @@ func runConfiguredWorkflow(ctx context.Context, cfg Config, args []string) (err 
 			if step.again {
 				continue
 			}
-			return reportWorkflow(s, o, step)
+			if err := reportWorkflow(s, o, step); err != nil {
+				return err
+			}
+			if step.view.Next == "done" {
+				autoCleanTaskWorktree(ctx, s, o.id, o.json)
+			}
+			return nil
 		}
 		if err := launchWorkflowAttempt(ctx, s, o, step); err != nil {
 			return err

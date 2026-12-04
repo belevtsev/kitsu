@@ -630,6 +630,8 @@ Options:
                            checks of kitsu.toml
   --detach                 start a detached background driver for a local run
                            and return immediately
+  --branch <name>          run a local task in an isolated Git worktree on a new
+                           branch and auto-clean on completion
   --require-review         require an independent review of the candidate
   --retry                  retry the current stage after resolving a reported
                            problem
