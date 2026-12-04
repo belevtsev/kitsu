@@ -281,3 +281,169 @@ func TestLocalRunPausesAtMaxTokensAndResumesWhenRaised(t *testing.T) {
 		t.Fatalf("expected done after raising max-tokens, got %#v (claude=%d)", doneReply, len(calls("claude")))
 	}
 }
+
+func TestLocalWorkDetachLogsAndStop(t *testing.T) {
+	r := localRunRepo(t, kitsutest.Demo(t))
+	waitFile := filepath.Join(t.TempDir(), "never-created")
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"codex": {
+			{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed},
+			{Wait: waitFile, Result: completed},
+		},
+		"claude": {
+			{Diff: true, Result: approved},
+		},
+	})
+
+	// 1. Start a detached task using the short `kitsu work` verb and follow logs to completion.
+	started := r.Kitsu("work", "Add a greeting", "--id", "detached-done", "--detach", "--json")
+	if started.Code != 0 {
+		t.Fatalf("kitsu work --detach failed, exit %d:\n%s", started.Code, started.Output())
+	}
+	var startReply map[string]any
+	if err := json.Unmarshal([]byte(started.Stdout), &startReply); err != nil {
+		t.Fatalf("invalid detach json: %v\n%s", err, started.Output())
+	}
+	if startReply["task"] != "detached-done" || startReply["detached"] != true {
+		t.Fatalf("unexpected detach reply: %#v", startReply)
+	}
+
+	logs := r.Kitsu("task", "logs", "detached-done", "--follow")
+	if logs.Code != 0 || !strings.Contains(logs.Stdout, "next done") {
+		t.Fatalf("task logs --follow did not observe completion, exit %d:\n%s", logs.Code, logs.Output())
+	}
+	if r.Read("src/hello.txt") != "hello\n" {
+		t.Fatalf("detached developer edit was not imported: %q", r.Read("src/hello.txt"))
+	}
+	if len(calls("codex")) != 1 || len(calls("claude")) != 1 {
+		t.Fatalf("want 1 developer and 1 reviewer call, got %d and %d", len(calls("codex")), len(calls("claude")))
+	}
+
+	// Stopping an already-finished task reports stopped=false cleanly.
+	idleStop := r.Kitsu("task", "stop", "detached-done", "--json")
+	if idleStop.Code != 0 || !strings.Contains(idleStop.Stdout, `"stopped": false`) {
+		t.Fatalf("stopping idle task failed, exit %d:\n%s", idleStop.Code, idleStop.Output())
+	}
+
+	// 2. Start a second detached task that blocks in codex, stop it cleanly, and confirm checkout is freed.
+	waiting := r.Kitsu("work", "Hold worker open", "--id", "detached-stop", "--detach", "--json")
+	if waiting.Code != 0 {
+		t.Fatalf("second kitsu work --detach failed, exit %d:\n%s", waiting.Code, waiting.Output())
+	}
+	stopped := r.Kitsu("task", "stop", "detached-stop", "--json")
+	if stopped.Code != 0 || !strings.Contains(stopped.Stdout, `"stopped": true`) {
+		t.Fatalf("task stop did not stop active detached run, exit %d:\n%s", stopped.Code, stopped.Output())
+	}
+	// Another task can immediately run in the same checkout once stopped.
+	next := r.Kitsu("work", "Verify checkout is free", "--id", "after-stop", "--entry", "verify")
+	if next.Code != 0 || !strings.Contains(next.Output(), "next done") {
+		t.Fatalf("checkout stayed locked after task stop, exit %d:\n%s", next.Code, next.Output())
+	}
+}
+
+func TestLocalWorkBranchIsolatesWorktreeSharesMainDepsAndAutoCleans(t *testing.T) {
+	r := kitsutest.Demo(t)
+	r.Write(".gitignore", "build/\ndeps/\n")
+	r.Write("kitsu.toml", `version = 1
+
+[workspace]
+share = ["deps"]
+
+[[check]]
+id = "unit"
+run = ["sh", "deps/check.sh"]
+`)
+	r.Write("kitsu-roles.toml", localRunRoles)
+	r.Git("add", "-A")
+	r.Git("commit", "-qm", "Add shared deps config")
+	// Ignored dependency exists ONLY in the main checkout (not in the fresh linked worktree).
+	r.Write("deps/check.sh", "#!/bin/sh\ngrep -q ok src/app.txt\n")
+	// Unrelated work in the main checkout must remain untouched.
+	r.Write("scratch.txt", "keep my main checkout edit\n")
+	r.Setenv("LOCALAPPDATA", r.Home+"/cache")
+	approveCIRepo(t, r)
+
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"codex":  {{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed}},
+		"claude": {{Diff: true, Result: approved}},
+	})
+
+	// 1. Run with --branch and --max-tokens 100 so it pauses before reviewer and keeps the worktree.
+	paused := r.Kitsu("work", "Add a greeting on branch", "--id", "wt-branch", "--branch", "feat-greeting", "--max-tokens", "100", "--json")
+	if paused.Code == 0 {
+		t.Fatalf("expected token_limit pause on --branch run:\n%s", paused.Output())
+	}
+	var pauseReply map[string]any
+	if err := json.Unmarshal([]byte(paused.Stdout), &pauseReply); err != nil {
+		t.Fatalf("invalid pause json: %v\n%s", err, paused.Output())
+	}
+	if pauseReply["next"] != "paused" {
+		t.Fatalf("expected paused state, got %#v", pauseReply)
+	}
+	recPath := filepath.Join(r.Dir, ".git", "kitsu-worktrees", "wt-branch.json")
+	recBytes, err := os.ReadFile(recPath)
+	if err != nil {
+		t.Fatalf("expected worktree record to stay while paused: %v", err)
+	}
+	var rec struct {
+		Path   string `json:"path"`
+		Branch string `json:"branch"`
+	}
+	if err := json.Unmarshal(recBytes, &rec); err != nil || rec.Path == "" || rec.Branch != "feat-greeting" {
+		t.Fatalf("unexpected worktree record: %s (%v)", recBytes, err)
+	}
+	if _, err := os.Stat(rec.Path); err != nil {
+		t.Fatalf("expected temporary worktree to remain on disk while paused: %v", err)
+	}
+
+	// 2. Resume from the main checkout with raised token cap; task finishes, commits on branch, and auto-cleans worktree.
+	resumed := r.Kitsu("work", "--resume", "wt-branch", "--max-tokens", "500", "--json")
+	if resumed.Code != 0 {
+		t.Fatalf("resuming --branch task from main checkout failed, exit %d:\n%s", resumed.Code, resumed.Output())
+	}
+	var doneReply map[string]any
+	if err := json.Unmarshal([]byte(resumed.Stdout), &doneReply); err != nil {
+		t.Fatalf("invalid resumed json: %v\n%s", err, resumed.Output())
+	}
+	if doneReply["next"] != "done" || len(calls("codex")) != 1 || len(calls("claude")) != 1 {
+		t.Fatalf("unexpected done state: %#v (codex=%d claude=%d)", doneReply, len(calls("codex")), len(calls("claude")))
+	}
+	if _, err := os.Stat(rec.Path); err == nil {
+		t.Fatalf("temporary worktree %s was not auto-cleaned on done", rec.Path)
+	}
+	if _, err := os.Stat(recPath); err == nil {
+		t.Fatalf("worktree record %s was not removed on done", recPath)
+	}
+	// Branch contains the verified commit, while main checkout stayed untouched.
+	if got := r.Git("show", "feat-greeting:src/hello.txt"); got != "hello" {
+		t.Fatalf("feat-greeting:src/hello.txt = %q, want hello", got)
+	}
+	if r.Exists("src/hello.txt") || r.Read("scratch.txt") != "keep my main checkout edit\n" {
+		t.Fatalf("main checkout was modified during --branch execution")
+	}
+}
+
+func TestGateInitAutoDetectsIgnoredShareDirs(t *testing.T) {
+	r := kitsutest.NewRepo(t)
+	r.Write(".gitignore", "node_modules/\n.venv/\n")
+	if err := os.MkdirAll(filepath.Join(r.Dir, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(r.Dir, ".venv"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(r.Dir, "target"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := r.Kitsu("gate", "init")
+	if got.Code != 0 {
+		t.Fatalf("kitsu gate init failed, exit %d:\n%s", got.Code, got.Output())
+	}
+	if !strings.Contains(got.Stdout, "shared ignored workspace dependencies: node_modules, .venv") {
+		t.Fatalf("gate init did not report auto-shared deps:\n%s", got.Output())
+	}
+	declText := r.Read("kitsu.toml")
+	if !strings.Contains(declText, "[workspace]\nshare = [\"node_modules\", \".venv\"]") {
+		t.Fatalf("kitsu.toml missing auto-detected workspace share:\n%s", declText)
+	}
+}

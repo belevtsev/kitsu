@@ -29,6 +29,10 @@ func open(ctx context.Context, cfg Config, needTree bool) (*session, error) {
 	if err != nil {
 		return nil, failf("%v", err)
 	}
+	return openAt(ctx, cfg, dir, needTree)
+}
+
+func openAt(ctx context.Context, cfg Config, dir string, needTree bool) (*session, error) {
 	repo, err := gitx.Open(ctx, dir)
 	if errors.Is(err, gitx.ErrNotRepo) {
 		return nil, failf("%s is not inside a git repository", dir)

@@ -86,14 +86,13 @@ func runGit(ctx context.Context, dir string, args ...string) error {
 }
 
 // shareDeps symlinks declared gitignored dependency directories from project
-// into tree so checks and developers can use installed dependencies locally.
+// (or its main worktree when project is a linked Git worktree) into tree so
+// checks and developers can use installed dependencies locally.
 func shareDeps(ctx context.Context, project, tree string, share []string) error {
+	roots := shareRoots(ctx, project)
 	for _, rel := range share {
-		src := filepath.Join(project, filepath.FromSlash(rel))
-		if _, err := os.Lstat(src); err != nil {
-			continue
-		}
-		if !isIgnored(ctx, project, rel) {
+		src := findSharedSource(ctx, roots, rel)
+		if src == "" {
 			continue
 		}
 		dst := filepath.Join(tree, filepath.FromSlash(rel))
@@ -110,17 +109,62 @@ func shareDeps(ctx context.Context, project, tree string, share []string) error 
 	return nil
 }
 
+func shareRoots(ctx context.Context, project string) []string {
+	roots := []string{project}
+	if mainRoot := mainWorktreeRoot(ctx, project); mainRoot != "" && mainRoot != project {
+		roots = append(roots, mainRoot)
+	}
+	return roots
+}
+
+func findSharedSource(ctx context.Context, roots []string, rel string) string {
+	for _, root := range roots {
+		src := filepath.Join(root, filepath.FromSlash(rel))
+		if _, err := os.Lstat(src); err != nil {
+			continue
+		}
+		if isIgnored(ctx, root, rel) {
+			return src
+		}
+	}
+	return ""
+}
+
+func mainWorktreeRoot(ctx context.Context, project string) string {
+	common := proc.Run(ctx, proc.Spec{Path: "git", Args: []string{"rev-parse", "--path-format=absolute", "--git-common-dir"},
+		Dir: project, Env: environment(), StdoutLimit: 4 << 10})
+	if common.Code != 0 {
+		return ""
+	}
+	commonDir := strings.TrimSpace(string(common.Stdout))
+	if filepath.Base(commonDir) != ".git" {
+		return ""
+	}
+	root := filepath.Dir(commonDir)
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		return resolved
+	}
+	return root
+}
+
 func isIgnored(ctx context.Context, project, rel string) bool {
 	ended := proc.Run(ctx, proc.Spec{Path: "git", Args: []string{"check-ignore", "--no-index", "--", rel}, Dir: project, Env: environment(), StderrLimit: 1024})
 	return ended.Code == 0
 }
 
-func removeSharedLinks(project, tree string, share []string) {
+func removeSharedLinks(ctx context.Context, project, tree string, share []string) {
+	roots := shareRoots(ctx, project)
 	for _, rel := range share {
 		dst := filepath.Join(tree, filepath.FromSlash(rel))
 		target, err := os.Readlink(dst)
-		if err == nil && target == filepath.Join(project, filepath.FromSlash(rel)) {
-			_ = os.Remove(dst)
+		if err != nil {
+			continue
+		}
+		for _, root := range roots {
+			if target == filepath.Join(root, filepath.FromSlash(rel)) {
+				_ = os.Remove(dst)
+				break
+			}
 		}
 	}
 }
@@ -148,7 +192,7 @@ func lsTree(ctx context.Context, dir, treeOID string) (map[string]treeEntry, err
 // changesFromTree computes the file delta between the baseline Git treeOID and
 // the files left in tree, preserving untouched repo symlinks and submodules.
 func changesFromTree(ctx context.Context, project, tree, treeOID string, share []string) ([]workflowrunner.File, error) {
-	removeSharedLinks(project, tree, share)
+	removeSharedLinks(ctx, project, tree, share)
 	known, err := lsTree(ctx, tree, treeOID)
 	if err != nil {
 		return nil, err

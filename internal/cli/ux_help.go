@@ -19,18 +19,7 @@ func uxHelp(cfg Config, path []string, all bool) error {
 		return uxPrintRootHelp(cfg, all)
 	}
 	if len(names) == 1 {
-		if names[0] == "__complete" {
-			return uxCompletionHelp(cfg)
-		}
-		if uxPrintGroupHelp(cfg, names[0]) {
-			return nil
-		}
-		for _, legacy := range commands() {
-			if legacy.name == names[0] {
-				return helpFor(cfg, names[0])
-			}
-		}
-		return uxUnknown(names[0], "", uxGroupNames())
+		return uxHelpSingle(cfg, names[0])
 	}
 	requestedNames := slices.Clone(names)
 	names = uxAliasPath(names)
@@ -52,6 +41,26 @@ func uxHelp(cfg Config, path []string, all bool) error {
 	}
 	parent := strings.Join(names[:len(names)-1], " ")
 	return uxUnknown(names[len(names)-1], parent, uxChildren(parent))
+}
+
+func uxHelpSingle(cfg Config, name string) error {
+	if name == "__complete" {
+		return uxCompletionHelp(cfg)
+	}
+	for _, c := range uxCommands() {
+		if c.path == name {
+			return uxPrintLeaf(cfg, c)
+		}
+	}
+	if uxPrintGroupHelp(cfg, name) {
+		return nil
+	}
+	for _, legacy := range commands() {
+		if legacy.name == name {
+			return helpFor(cfg, name)
+		}
+	}
+	return uxUnknown(name, "", uxGroupNames())
 }
 
 func uxPrintNestedHelp(cfg Config, name string) bool {

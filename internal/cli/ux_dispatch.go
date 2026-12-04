@@ -8,6 +8,7 @@ import (
 )
 
 var uxGroups = [][2]string{
+	{"work", "Run an unattended local task end-to-end without babysitting"},
 	{"agent", "Install or check coding-agent plugins"},
 	{"task", "Start a task or inspect task stages and saved records"},
 	{"context", "Collect and expand compact context; bare context preserves session-hook output"},
@@ -67,6 +68,11 @@ func uxLegacyChild(parent, child string) bool {
 }
 
 func uxExecutePreferred(ctx context.Context, cfg Config, args []string) error {
+	for _, c := range uxCommands() {
+		if c.path == args[0] {
+			return uxExecuteLeaf(ctx, cfg, c, args[1:])
+		}
+	}
 	if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
 		return uxHelp(cfg, args[:1], false)
 	}
