@@ -37,6 +37,8 @@ type Workflow struct {
 	TokenLimit     int64                               `json:"token_limit,omitempty"`
 	CreatePR       bool                                `json:"create_pr,omitempty"`
 	DraftPR        bool                                `json:"draft_pr,omitempty"`
+	Notify         bool                                `json:"notify,omitempty"`
+	OnDone         []string                            `json:"on_done,omitempty"`
 	Problem        string                              `json:"problem,omitempty"`
 }
 

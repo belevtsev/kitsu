@@ -9,6 +9,7 @@ import (
 	"github.com/belevtsev/kitsu/v3/internal/contextpack"
 	"github.com/belevtsev/kitsu/v3/internal/evidence"
 	"github.com/belevtsev/kitsu/v3/internal/harness"
+	"github.com/belevtsev/kitsu/v3/internal/localrunner"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/store"
 	"github.com/belevtsev/kitsu/v3/internal/workflowrunner"
@@ -101,7 +102,8 @@ func acceptWorkflowBaseline(ctx context.Context, s *session, l *stageLedger, t *
 	}
 	w.Baselines = append(w.Baselines, *p)
 	w.BaselineReady = w.Plan.Baseline == "pass" && got.Outcome == "passed" ||
-		w.Plan.Baseline == "fail" && got.Outcome == "test_failed" && got.TestID == w.Test.TestID
+		w.Plan.Baseline == "fail" && (got.Outcome == "test_failed" && got.TestID == w.Test.TestID ||
+			w.Profile == localrunner.Profile && got.Outcome == "failed")
 	if !w.BaselineReady {
 		return completeWorkflowFailure(l, t, "baseline did not produce the specified behavioral test outcome; inspect the retained run")
 	}

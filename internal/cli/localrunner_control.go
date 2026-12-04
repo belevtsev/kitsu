@@ -332,5 +332,38 @@ func reconcileStoppedLocalAttempt(ctx context.Context, s *session, r *localrunne
 }
 
 func isWorkResumeFlagAllowed(name string) bool {
-	return slices.Contains([]string{"resume", "retry", "release", "rework-limit", "max-tokens", "json", "include", "approve-assertion", "detach", "local"}, name)
+	return slices.Contains([]string{"resume", "retry", "release", "rework-limit", "max-tokens", "json", "include", "approve-assertion", "detach", "local", "pr", "draft", "notify", "on-done"}, name)
+}
+
+func sendWorkflowNotifications(ctx context.Context, s *session, taskID string, step workflowStep) {
+	t := savedWorkflow(s, taskID)
+	if t == nil || t.Workflow == nil || (!t.Workflow.Notify && len(t.Workflow.OnDone) == 0) {
+		return
+	}
+	branch := ""
+	if wt, err := readManagedWorktree(s.repo.CommonDir, taskID); err == nil {
+		branch = wt.Branch
+	}
+	status := step.view.Next
+	msg := fmt.Sprintf("Task %s finished (%s)", taskID, status)
+	if step.prURL != "" {
+		msg += " · " + step.prURL
+	} else if branch != "" {
+		msg += " · branch " + branch
+	}
+	if t.Workflow.Notify {
+		_ = localrunner.Notify(ctx, "Kitsu", msg)
+	}
+	if len(t.Workflow.OnDone) > 0 {
+		env := []string{
+			"KITSU_TASK_ID=" + taskID,
+			"KITSU_TASK_STATUS=" + status,
+			"KITSU_TASK_BRANCH=" + branch,
+			"KITSU_TASK_PR_URL=" + step.prURL,
+			fmt.Sprintf("KITSU_TASK_TOKENS=%d", t.Workflow.TotalTokens()),
+		}
+		if err := localrunner.RunDoneHook(ctx, s.repo.Root, t.Workflow.OnDone, env); err != nil {
+			fmt.Fprintf(s.cfg.Err, "kitsu: --on-done hook failed: %v\n", err)
+		}
+	}
 }
