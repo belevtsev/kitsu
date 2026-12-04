@@ -39,9 +39,9 @@ runs:
       if: runner.os != 'Linux' && inputs.thorough != 'true'
       shell: bash
       env:
-        # The limit applies to an entire package. The expanded handoff suite
-        # exceeded 22 minutes on the hosted Windows runner.
-        PACKAGE_TIMEOUT: ${{ runner.os == 'Windows' && '30m' || '15m' }}
+        # The limit applies to an entire package. The expanded scenario suite
+        # can exceed 30 minutes on hosted Windows runners and 15 minutes on macOS.
+        PACKAGE_TIMEOUT: ${{ runner.os == 'Windows' && '45m' || '25m' }}
       run: go test -count=1 -timeout="$PACKAGE_TIMEOUT" ./...
     # A thorough run is started by hand. It also covers the code written for
     # macOS and Windows with the race detector, which needs cgo, and runs the
@@ -52,4 +52,4 @@ runs:
       env:
         CGO_ENABLED: '1'
         KITSU_SLOW_TESTS: '1'
-      run: go test -race -count=1 -timeout=30m ./...
+      run: go test -race -count=1 -timeout=45m ./...
