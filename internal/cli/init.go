@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/gate"
+	"github.com/belevtsev/kitsu/v3/internal/gitx"
 	"github.com/belevtsev/kitsu/v3/internal/store"
 )
 
@@ -35,7 +37,8 @@ func runInit(ctx context.Context, cfg Config, args []string) error {
 		return err
 	}
 	path := filepath.Join(s.repo.Root, decl.FileName)
-	created, err := createDeclaration(path)
+	shared := detectSharedWorkspaceDirs(ctx, s.repo)
+	created, err := createDeclaration(path, shared)
 	if err != nil {
 		return failf("%v", err)
 	}
@@ -52,6 +55,9 @@ func runInit(ctx context.Context, cfg Config, args []string) error {
 	}
 	if created {
 		fmt.Fprintf(cfg.Out, "created %s with no checks\n", decl.FileName)
+		if len(shared) > 0 {
+			fmt.Fprintf(cfg.Out, "shared ignored workspace dependencies: %s\n", strings.Join(shared, ", "))
+		}
 	} else {
 		fmt.Fprintf(cfg.Out, "%s is kept as it is\n", decl.FileName)
 	}
@@ -81,14 +87,38 @@ func runInit(ctx context.Context, cfg Config, args []string) error {
 	return exit(ExitForeignHook)
 }
 
+var commonSharedWorkspaceDirs = []string{"node_modules", ".venv", "venv", "target"}
+
+func detectSharedWorkspaceDirs(ctx context.Context, repo *gitx.Repo) []string {
+	var found []string
+	for _, rel := range commonSharedWorkspaceDirs {
+		info, err := os.Stat(filepath.Join(repo.Root, rel))
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if repo.IsIgnored(ctx, rel) {
+			found = append(found, rel)
+		}
+	}
+	return found
+}
+
 // createDeclaration writes a new kitsu.toml and leaves an existing one alone.
-func createDeclaration(path string) (created bool, err error) {
+func createDeclaration(path string, shared []string) (created bool, err error) {
 	if _, err := os.Lstat(path); err == nil {
 		return false, nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return false, err
 	}
-	return true, os.WriteFile(path, []byte(newDeclaration), 0o644)
+	body := newDeclaration
+	if len(shared) > 0 {
+		quoted := make([]string, len(shared))
+		for i, rel := range shared {
+			quoted[i] = strconv.Quote(rel)
+		}
+		body += "\n[workspace]\nshare = [" + strings.Join(quoted, ", ") + "]\n"
+	}
+	return true, os.WriteFile(path, []byte(body), 0o644)
 }
 
 // sharedHooks lists the hooks that kitsu neither wrote nor asks the user to
