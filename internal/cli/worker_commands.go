@@ -5,7 +5,7 @@ func workerCommands() []uxCommand {
 	budget := uxOption("max-bytes", "bytes", "maximum response bytes; default 16384, range 512 to 1048576")
 	return []uxCommand{
 		{path: "task prepare", args: "<task>", summary: "Save a worker assignment and start one private write-check interval", flags: []uxFlag{
-			uxOption("host", "codex|claude", "host if the repository does not configure this role", "codex", "claude"),
+			uxOption("host", "codex|claude|agy", "host if the repository does not configure this role", "codex", "claude", "agy"),
 			uxOption("role", "role", "required specialist role"),
 			uxOption("stage", "stage", "required explicit stage", "lookup", "spec", "spec-review", "design", "design-review", "tests", "code", "review", "commit"),
 			uxOption("round", "number", "required positive worker round"),

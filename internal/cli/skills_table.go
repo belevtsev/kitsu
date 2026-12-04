@@ -16,7 +16,11 @@ func selectedSkills(config *roles.Config, host, role string) []string {
 }
 
 func roleSkills(config *roles.Config, role string) map[string][]string {
-	return map[string][]string{"claude": selectedSkills(config, "claude", role), "codex": selectedSkills(config, "codex", role)}
+	out := make(map[string][]string, len(roles.Hosts))
+	for _, host := range roles.Hosts {
+		out[host] = selectedSkills(config, host, role)
+	}
+	return out
 }
 
 func skillListText(refs []string) string {

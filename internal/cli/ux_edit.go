@@ -38,7 +38,7 @@ func (e *UXEditor) summary() string {
 	}
 	text := fmt.Sprintf("Role: %s\nHost: %s", e.Role, e.Host)
 	if !e.Global && e.Role != roles.Coordinator {
-		text += fmt.Sprintf("\nModel: %s\nReasoning: %s", e.Model, roleEffortText(e.Reasoning))
+		text += fmt.Sprintf("\nModel: %s\nReasoning: %s", roleModelText(e.Model), roleEffortText(e.Reasoning))
 	}
 	return text + "\nSkills: " + skillListText(e.Skills)
 }
@@ -143,7 +143,7 @@ func runUXRoleEdit(ctx context.Context, cfg Config, args []string) error {
 		return usagef("role edit requires one known role; see `kitsu role edit --help`")
 	}
 	if uxFlagSet(flags, "host") && !uxValidHost(*host) {
-		return usagef("host must be codex or claude")
+		return usagef("host must be codex, claude, or agy")
 	}
 	if err := uxEditorAllowed(cfg, uxFlagSet(flags, "json")); err != nil {
 		return err
@@ -179,7 +179,7 @@ func uxEditorHost(ctx context.Context, cfg Config, host string, accessible bool)
 	}
 	if host != "" {
 		if !uxValidHost(host) {
-			return "", usagef("host must be codex or claude")
+			return "", usagef("host must be codex, claude, or agy")
 		}
 		return host, nil
 	}
@@ -188,7 +188,7 @@ func uxEditorHost(ctx context.Context, cfg Config, host string, accessible bool)
 		return "", err
 	}
 	if !uxValidHost(draft.Host) {
-		return "", usagef("host must be codex or claude")
+		return "", usagef("host must be codex, claude, or agy")
 	}
 	return draft.Host, nil
 }

@@ -108,7 +108,7 @@ func selectBriefHost(ctx context.Context, s *session, b *workerBrief) error {
 	}
 	b.Host, _, err = uxHostPreference(ctx)
 	if err == nil && b.Host == "" {
-		return usagef("select --host codex|claude or save a preference with `kitsu config set host <host>`")
+		return usagef("select --host codex|claude|agy or save a preference with `kitsu config set host <host>`")
 	}
 	return err
 }

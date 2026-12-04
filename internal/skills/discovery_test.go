@@ -214,6 +214,26 @@ func TestSkillExactIDPrecedesConflictingShortName(t *testing.T) {
 	}
 }
 
+func TestSkillAgyDiscovery(t *testing.T) {
+	f := newInventory(t)
+	f.write("repo/.gemini/antigravity/skills/agy-repo/SKILL.md", skillText("agy-repo", "Antigravity repo skill."))
+	f.write("repo/.agents/skills/shared-repo/SKILL.md", skillText("shared-repo", "Shared repo skill."))
+	f.write("home/.gemini/antigravity/skills/agy-user/SKILL.md", skillText("agy-user", "Antigravity user skill."))
+	f.write("home/.agents/skills/shared-user/SKILL.md", skillText("shared-user", "Shared user skill."))
+	f.write("repo/.claude/skills/claude-only/SKILL.md", skillText("claude-only", "Claude only."))
+	catalog := f.discover("agy")
+	ids := skillIDs(catalog)
+	want := []string{
+		"agy:repo:.agents/skills/shared-repo",
+		"agy:repo:.gemini/antigravity/skills/agy-repo",
+		"agy:user:agents:shared-user",
+		"agy:user:agy-user",
+	}
+	if !reflect.DeepEqual(ids, want) {
+		t.Fatalf("agy discovered %v, want %v (warnings %v)", ids, want, catalog.Warnings)
+	}
+}
+
 func skillIDs(catalog skills.Catalog) []string {
 	ids := make([]string, 0, len(catalog.Skills))
 	for _, entry := range catalog.Skills {

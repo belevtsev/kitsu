@@ -16,7 +16,7 @@ import (
 )
 
 var uxEditorHelp = map[string]string{
-	"host":      "Choose codex or claude. A role editor uses this host for this edit only; it does not save a host preference. In config edit, inherit/unset removes this scope's preference.",
+	"host":      "Choose codex, claude or agy. A role editor uses this host for this edit only; it does not save a host preference. In config edit, inherit/unset removes this scope's preference.",
 	"model":     "Suggestions include current and built-in models. Type a custom model name if needed; Ctrl+E accepts a suggestion. Unchanged values keep existing overrides. Use role reset to restore defaults.",
 	"reasoning": "Suggestions include current and built-in effort values. Custom host-supported values are allowed. In version 2, leave this empty to use the assigned host's default.",
 	"skills":    "Press / to search names, IDs and descriptions; Space toggles a selection. Disabled or manual-only sources show a reason and cannot be saved. Clearing all selections writes an empty list; unchanged selections keep inheritance. Skills supplement native host skills and do not grant permissions.",
@@ -79,7 +79,7 @@ func uxRunForm(ctx context.Context, cfg Config, form *huh.Form, accessible bool)
 
 func uxEditorFields(draft *UXEditor, accessible bool) []huh.Field {
 	if draft.Kind != "role" {
-		options := []huh.Option[string]{huh.NewOption("Codex", "codex"), huh.NewOption("Claude Code", "claude")}
+		options := []huh.Option[string]{huh.NewOption("Codex", "codex"), huh.NewOption("Claude Code", "claude"), huh.NewOption("Antigravity CLI", "agy")}
 		if draft.Kind == "config" {
 			options = append([]huh.Option[string]{huh.NewOption("Inherit / unset", "")}, options...)
 		}
@@ -93,9 +93,12 @@ func uxEditorFields(draft *UXEditor, accessible bool) []huh.Field {
 		if !draft.NativeEffort {
 			effort.Validate(uxNonemptyInput)
 		}
-		fields = append(fields,
-			huh.NewInput().Key("model").Title(uxFieldTitle("model", "Model", accessible)).Description(uxEditorHelp["model"]).
-				Suggestions(draft.Models).Value(&draft.Model).Validate(uxNonemptyInput), effort)
+		model := huh.NewInput().Key("model").Title(uxFieldTitle("model", "Model", accessible)).Description(uxEditorHelp["model"]).
+			Suggestions(draft.Models).Value(&draft.Model)
+		if draft.Host != "agy" {
+			model.Validate(uxNonemptyInput)
+		}
+		fields = append(fields, model, effort)
 	}
 	options, unavailable := uxSkillOptions(draft)
 	if len(options) > 0 {

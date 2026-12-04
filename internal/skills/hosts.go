@@ -34,7 +34,8 @@ type claudeSettings struct {
 func (s *scanner) hostSources(root, host string) []source {
 	dirs := repoDirectories(root)
 	sources := make([]source, 0, len(dirs)+2)
-	if host == "codex" {
+	switch host {
+	case "codex":
 		s.hostDir = s.environmentDir("CODEX_HOME", ".codex")
 		for _, dir := range dirs {
 			sources = append(sources, source{path: filepath.Join(dir, ".agents", "skills"), base: root, scope: "repo"})
@@ -45,15 +46,31 @@ func (s *scanner) hostSources(root, host string) []source {
 		sources = append(sources, source{path: legacy, base: legacy, scope: "legacy"})
 		plugins := s.codexSettings(dirs)
 		return append(sources, s.codexPlugins(root, plugins)...)
+	case "agy":
+		s.hostDir = filepath.Join(s.home, ".gemini", "antigravity")
+		for _, dir := range dirs {
+			sources = append(sources,
+				source{path: filepath.Join(dir, ".gemini", "antigravity", "skills"), base: root, scope: "repo"},
+				source{path: filepath.Join(dir, ".agents", "skills"), base: root, scope: "repo"},
+			)
+		}
+		personal := filepath.Join(s.hostDir, "skills")
+		shared := filepath.Join(s.home, ".agents", "skills")
+		sources = append(sources,
+			source{path: personal, base: personal, scope: "user"},
+			source{path: shared, base: shared, scope: "user", namespace: "agents"},
+		)
+		return sources
+	default:
+		s.hostDir = s.environmentDir("CLAUDE_CONFIG_DIR", ".claude")
+		for _, dir := range dirs {
+			sources = append(sources, source{path: filepath.Join(dir, ".claude", "skills"), base: root, scope: "repo"})
+		}
+		personal := filepath.Join(s.hostDir, "skills")
+		sources = append(sources, source{path: personal, base: personal, scope: "user"})
+		plugins := s.claudeSettings(root)
+		return append(sources, s.claudePlugins(root, plugins)...)
 	}
-	s.hostDir = s.environmentDir("CLAUDE_CONFIG_DIR", ".claude")
-	for _, dir := range dirs {
-		sources = append(sources, source{path: filepath.Join(dir, ".claude", "skills"), base: root, scope: "repo"})
-	}
-	personal := filepath.Join(s.hostDir, "skills")
-	sources = append(sources, source{path: personal, base: personal, scope: "user"})
-	plugins := s.claudeSettings(root)
-	return append(sources, s.claudePlugins(root, plugins)...)
 }
 
 func (s *scanner) codexSettings(dirs []string) map[string]bool {

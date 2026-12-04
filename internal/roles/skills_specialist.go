@@ -32,7 +32,7 @@ func (c *Config) SpecialistHost(host, id string) (string, error) {
 		return assigned, nil
 	}
 	if !slices.Contains(Hosts, host) {
-		return "", fmt.Errorf("%s host must be codex or claude", id)
+		return "", fmt.Errorf("%s host must be codex, claude, or agy", id)
 	}
 	return host, nil
 }
