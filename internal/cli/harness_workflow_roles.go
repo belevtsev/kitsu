@@ -53,7 +53,7 @@ func workflowSchema(role string) json.RawMessage {
 
 func validateWorkflowSkills(settings roles.SpecialistSettings) error {
 	for _, ref := range settings.Skills {
-		current, err := skills.ReadMetadata(ref.Path, settings.Host)
+		current, err := skills.ReadCustomMetadata(ref.Path, settings.Host)
 		if err != nil || current.SHA256 != ref.SHA256 {
 			return failf("saved skill %s changed or is unavailable; restore the selected skill before resuming", ref.ID)
 		}

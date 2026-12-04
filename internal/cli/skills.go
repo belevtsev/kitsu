@@ -30,8 +30,8 @@ func runSkills(ctx context.Context, cfg Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	if uxFlagSet(flags, "host") && !uxValidHost(*host) {
-		return usagef("--host must be codex, claude, or agy")
+	if uxFlagSet(flags, "host") && !uxValidHost(*host) && !roles.ValidHostName(*host) {
+		return usagef("--host must be codex, claude, agy, or a host defined in kitsu.yaml")
 	}
 	if err := validateSkillArguments(p, args[0], *host); err != nil {
 		return err
@@ -48,16 +48,39 @@ func runSkills(ctx context.Context, cfg Config, args []string) error {
 	if args[0] == "resolve" {
 		return resolveRoleSkills(cfg, root, *host, p.pos[0], task, workflow, roots, *asJSON)
 	}
-	catalog, err := skills.DiscoverWithRoots(root, *host, roots)
+	catalog, err := discoverHostSkills(root, *host, roots)
 	if err != nil {
-		return failf("%v", err)
+		return skillListError(err)
 	}
 	return printSkills(cfg, *host, catalog, *asJSON)
 }
 
+func skillListError(err error) error {
+	if ExitCode(err) == ExitUsage {
+		return err
+	}
+	return failf("%v", err)
+}
+
+func discoverHostSkills(root, host string, roots []string) (skills.Catalog, error) {
+	if uxValidHost(host) {
+		return skills.DiscoverWithRoots(root, host, roots)
+	}
+	cfg, err := roles.Load(root)
+	if err != nil {
+		return skills.Catalog{}, err
+	}
+	spec, ok := cfg.CustomHost(host)
+	if !ok {
+		return skills.Catalog{}, usagef("--host must be codex, claude, agy, or a host defined in kitsu.yaml")
+	}
+	return skills.DiscoverCustom(root, host, spec.SkillPaths, roots)
+}
+
 func validateSkillArguments(p parsed, mode, host string) error {
-	validList := mode == "list" && uxValidHost(host) && len(p.pos) == 0
-	validResolution := mode == "resolve" && (host == "" || uxValidHost(host)) && len(p.pos) == 1
+	hostOK := uxValidHost(host) || roles.ValidHostName(host)
+	validList := mode == "list" && hostOK && len(p.pos) == 0
+	validResolution := mode == "resolve" && (host == "" || hostOK) && len(p.pos) == 1
 	if p.dash || !validList && !validResolution {
 		return usagef("skills %s requires --host claude|codex|agy and %s; see `kitsu skills --help`", mode, map[string]string{"list": "no role", "resolve": "one role"}[mode])
 	}
@@ -79,7 +102,7 @@ func resolveRoleSkills(cfg Config, root, host, role, task, workflow string, root
 	if err != nil {
 		return usagef("%v", err)
 	}
-	catalog, err := skills.DiscoverWithRoots(root, host, roots)
+	catalog, err := discoverHostSkills(root, host, roots)
 	if err != nil {
 		return failf("%v", err)
 	}

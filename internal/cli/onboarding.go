@@ -10,7 +10,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/onboarding"
+	"github.com/belevtsev/kitsu/v3/internal/roles"
 )
 
 type onboardingArgs struct {
@@ -22,7 +24,11 @@ type onboardingArgs struct {
 func parseOnboardingArgs(args []string, start bool) (onboardingArgs, error) {
 	var options onboardingArgs
 	flags := newFlags("agent check")
-	bindOnboardingHost(flags, &options.host)
+	if start {
+		bindOnboardingHost(flags, &options.host)
+	} else {
+		bindCheckHost(flags, &options.host)
+	}
 	flags.BoolVar(&options.json, "json", false, "")
 	if start {
 		options.bindLimitFlags(flags)
@@ -61,6 +67,19 @@ func parseOnboardingArgs(args []string, start bool) (onboardingArgs, error) {
 		return options, usagef("use task extend to change a saved task limit")
 	}
 	return taskStartOptions(options, args, p)
+}
+
+func bindCheckHost(flags *flag.FlagSet, value *string) {
+	flags.Func("host", "", func(host string) error {
+		if *value != "" {
+			return errors.New("select exactly one --host")
+		}
+		if !uxValidHost(host) && !roles.ValidHostName(host) {
+			return errors.New("host must be codex, claude, agy, or a valid custom host name")
+		}
+		*value = host
+		return nil
+	})
 }
 
 func bindOnboardingHost(flags *flag.FlagSet, value *string) {
@@ -116,7 +135,20 @@ func inspectOnboarding(ctx context.Context, cfg Config, host string) (onboarding
 	if err != nil {
 		return onboarding.Report{}, failf("check coding-agent setup: %v", err)
 	}
-	report, err := onboarding.Inspect(ctx, onboarding.Options{Host: host, Dir: dir, Version: cfg.Version})
+	opts := onboarding.Options{Host: host, Dir: dir, Version: cfg.Version}
+	if !uxValidHost(host) {
+		root, _ := skillWorkingRoot(ctx)
+		rCfg, cfgErr := roles.Load(root)
+		if cfgErr != nil {
+			return onboarding.Report{}, failf("check coding-agent setup: %v", cfgErr)
+		}
+		spec, ok := rCfg.CustomHost(host)
+		if !ok {
+			return onboarding.Report{}, usagef("unknown host %q; use codex, claude, agy, or a host defined under hosts: in %s", host, decl.YAMLFileName)
+		}
+		opts.CustomHost = &spec
+	}
+	report, err := onboarding.Inspect(ctx, opts)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			return report, exit(130)
@@ -142,7 +174,7 @@ func runUXAgentCheck(ctx context.Context, cfg Config, args []string) error {
 	} else {
 		printOnboarding(cfg.Out, report)
 		if report.Ready {
-			if report.Host == "agy" {
+			if report.Host == "agy" || !uxValidHost(report.Host) {
 				fmt.Fprintln(cfg.Out, "\nStart: kitsu work \"Describe the change\"")
 			} else {
 				fmt.Fprintf(cfg.Out, "\nStart: kitsu task start \"Describe the change\" --host %s\n", report.Host)

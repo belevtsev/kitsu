@@ -141,7 +141,7 @@ func runUXSkillShow(ctx context.Context, cfg Config, args []string) error {
 		}
 		options.roots = append(options.roots, dir)
 	}
-	catalog, err := skills.DiscoverWithRoots(root, options.host, options.roots)
+	catalog, err := discoverHostSkills(root, options.host, options.roots)
 	if err != nil {
 		return failf("%v", err)
 	}

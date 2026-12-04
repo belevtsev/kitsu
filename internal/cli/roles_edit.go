@@ -50,7 +50,7 @@ func parseRoleSelection(args []string, reset bool) (roleSelectionChange, bool, e
 	if err != nil {
 		return roleSelectionChange{}, false, err
 	}
-	if len(p.pos) != 1 || p.dash || uxFlagSet(flags, "host") && !uxValidHost(*host) {
+	if len(p.pos) != 1 || p.dash || uxFlagSet(flags, "host") && !uxValidHost(*host) && !roles.ValidHostName(*host) {
 		return roleSelectionChange{}, false, usagef("%s", usage)
 	}
 	if uxFlagSet(flags, "model") && strings.TrimSpace(model) == "" {

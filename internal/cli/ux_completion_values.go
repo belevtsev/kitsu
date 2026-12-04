@@ -11,15 +11,19 @@ import (
 
 	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
-	"github.com/belevtsev/kitsu/v3/internal/skills"
 )
 
 func uxCompleteValue(ctx context.Context, state uxCompleteState, flag uxFlag, prefix string) []uxSuggestion {
+	name := strings.TrimLeft(flag.name, "-")
+	if name == "host" && state.command.path != "agent setup" && state.command.path != "task start" && state.command.path != "usage record" {
+		if cfg, err := roles.Load(uxCompletionRoot(ctx)); err == nil && len(cfg.Hosts) > 0 {
+			return uxSuggestionValues(cfg.AllHosts(), flag.description)
+		}
+	}
 	if len(flag.choices) > 0 {
 		return uxSuggestionValues(flag.choices, flag.description)
 	}
 	state.current = prefix
-	name := strings.TrimLeft(flag.name, "-")
 	switch name {
 	case "host":
 		return uxSuggestionValues(roles.Hosts, "Agent host")
@@ -182,7 +186,7 @@ func uxCompletionModels(ctx context.Context, state uxCompleteState) []uxSuggesti
 
 func uxCompletionSkills(ctx context.Context, state uxCompleteState) []uxSuggestion {
 	root, host := uxCompletionRoot(ctx), uxCompletionHost(ctx, state)
-	if !uxValidHost(host) {
+	if !uxValidHost(host) && !roles.ValidHostName(host) {
 		return nil
 	}
 	if state.command.path == "skill detach" {
@@ -203,7 +207,7 @@ func uxCompletionSkills(ctx context.Context, state uxCompleteState) []uxSuggesti
 		}
 		return result
 	}
-	catalog, err := skills.DiscoverWithRoots(root, host, state.values["root"])
+	catalog, err := discoverHostSkills(root, host, state.values["root"])
 	if err != nil {
 		return nil
 	}

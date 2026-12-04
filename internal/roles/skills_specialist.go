@@ -107,7 +107,11 @@ func (c *Config) resolveSpecialist(root, host, id string, catalogs map[string]sk
 	}
 	catalog, ok := catalogs[host]
 	if !ok {
-		catalog, err = skills.Discover(root, host)
+		if spec, custom := c.CustomHost(host); custom {
+			catalog, err = skills.DiscoverCustom(root, host, spec.SkillPaths, nil)
+		} else {
+			catalog, err = skills.Discover(root, host)
+		}
 		if err != nil {
 			return nil, err
 		}

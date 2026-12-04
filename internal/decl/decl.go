@@ -76,6 +76,7 @@ type File struct {
 	Paths         PathsSection
 	Defaults      RoleDefaults
 	Roles         map[string]RoleEntry
+	Hosts         map[string]HostSpec
 }
 
 // Check finds a declared check by its id.

@@ -314,7 +314,7 @@ func validateWorkflowChanges(ctx context.Context, s *session, task *harness.Task
 		known[strings.ToLower(file.Path)] = file
 	}
 	protected := reviewedWorkflowInputs(s.workflowRunner.Offer().Policy)
-	extraProtected := workflowExtraProtectedPaths(w)
+	extraProtected := workflowExtraProtectedPaths(s.repo.Root, w)
 	touched := map[string]bool{}
 	var before []workflowrunner.File
 	for _, f := range changes {
@@ -369,11 +369,16 @@ func reviewedWorkflowInputs(policy workflowrunner.Policy) map[string]bool {
 	return protected
 }
 
-func workflowExtraProtectedPaths(w *harness.Workflow) []string {
+func workflowExtraProtectedPaths(root string, w *harness.Workflow) []string {
 	var paths []string
 	for _, settings := range w.Roles {
 		if settings.InstructionsFile != "" {
 			paths = append(paths, strings.ToLower(strings.TrimSuffix(settings.InstructionsFile, "/")))
+		}
+	}
+	if cfg, err := roles.Load(root); err == nil {
+		for _, p := range cfg.ExtraProtectedPaths() {
+			paths = append(paths, strings.ToLower(strings.TrimSuffix(p, "/")))
 		}
 	}
 	return paths
