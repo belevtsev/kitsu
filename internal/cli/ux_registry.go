@@ -61,6 +61,7 @@ func uxCommands() []uxCommand {
 	}
 	list = append(list, harnessCommands()...)
 	list = append(list, workCommand(), workflowCommand(), taskLogsCommand(), taskStopCommand(), localJobCommand())
+	list = append(list, queueCommands()...)
 	list = append(list, compactCommands()...)
 	list = append(list, workerCommands()...)
 	list = append(list, usageBudgetCommands()...)

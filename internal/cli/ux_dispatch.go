@@ -9,6 +9,7 @@ import (
 
 var uxGroups = [][2]string{
 	{"work", "Run an unattended local task end-to-end without babysitting"},
+	{"queue", "Queue and run batches of unattended local tasks"},
 	{"agent", "Install or check coding-agent plugins"},
 	{"task", "Start a task or inspect task stages and saved records"},
 	{"context", "Collect and expand compact context; bare context preserves session-hook output"},
