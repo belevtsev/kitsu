@@ -56,9 +56,9 @@ func TestOnlyTheCommandImportsTheCLI(t *testing.T) {
 
 var startsProgram = regexp.MustCompile(`\bexec\.Command(Context)?\(`)
 
-// Programs start in internal/proc. Git access, declared checks, explicitly
-// requested advisers, interactive handoff, native plugin setup, protected release
-// publication and the jobs of a local task run are the execution boundaries.
+// Programs start in internal/proc. Git access, declared checks, interactive
+// handoff, native plugin setup, protected release publication and the jobs of
+// a local task run are the execution boundaries.
 func TestProgramsAreStartedInOnePlace(t *testing.T) {
 	t.Parallel()
 	const proc = "internal/proc"
