@@ -59,7 +59,12 @@ type Runner struct {
 	cache   string
 	offer   workflowrunner.Capabilities
 	limits  map[string]time.Duration
+	share   []string
 }
+
+// SetShare configures repository-relative ignored paths (such as node_modules
+// or .venv) to symlink from the project into each job's private copy.
+func (r *Runner) SetShare(paths []string) { r.share = append([]string(nil), paths...) }
 
 var _ workflowrunner.Runner = (*Runner)(nil)
 
@@ -69,6 +74,7 @@ type attempt struct {
 	Project string                      `json:"project"`
 	Offer   workflowrunner.Capabilities `json:"offer"`
 	Limits  map[string]time.Duration    `json:"limits,omitempty"`
+	Share   []string                    `json:"share,omitempty"`
 	Key     string                      `json:"key"`
 	Job     workflowrunner.Job          `json:"job"`
 }
@@ -152,9 +158,9 @@ func (r *Runner) Run(ctx context.Context, job workflowrunner.Job) (workflowrunne
 	}
 	key := workflowrunner.Digest(job)
 	if _, err := os.Stat(filepath.Join(dir, attemptFile)); errors.Is(err, fs.ErrNotExist) {
-		record := attempt{Project: r.project, Offer: r.offer, Limits: r.limits, Key: key, Job: job}
+		record := attempt{Project: r.project, Offer: r.offer, Limits: r.limits, Share: r.share, Key: key, Job: job}
 		record.Job.Files = nil
-		if err = os.MkdirAll(dir, 0o700); err == nil {
+		if err = os.MkdirAll(dir, 0o700); err == nil && job.Tree == "" {
 			err = writeJSON(dir, filesFile, job.Files)
 		}
 		if err == nil { // The record comes last: a job with one is complete.

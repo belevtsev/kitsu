@@ -411,3 +411,29 @@ func TestAppendToInvalidFile(t *testing.T) {
 		t.Error("Append accepted a file whose version is 2")
 	}
 }
+
+func TestParseWorkspaceShare(t *testing.T) {
+	data := "version = 1\n\n[workspace]\nshare = [\"node_modules\", \"web/vendor\"]\n\n[[check]]\nid = \"unit\"\nrun = [\"true\"]\n"
+	file, err := Parse([]byte(data))
+	if err != nil {
+		t.Fatalf("Parse valid workspace share: %v", err)
+	}
+	if want := []string{"node_modules", "web/vendor"}; !slices.Equal(file.Workspace.Share, want) {
+		t.Fatalf("Workspace.Share = %q, want %q", file.Workspace.Share, want)
+	}
+	for name, bad := range map[string]string{
+		"parent traversal": "version = 1\n[workspace]\nshare = [\"../outside\"]\n",
+		"absolute path":    "version = 1\n[workspace]\nshare = [\"/etc/hosts\"]\n",
+		"git directory":    "version = 1\n[workspace]\nshare = [\".git\"]\n",
+		"kitsu.toml":       "version = 1\n[workspace]\nshare = [\"kitsu.toml\"]\n",
+		"backslash":        "version = 1\n[workspace]\nshare = [\"deps\\\\lib\"]\n",
+		"not a list":       "version = 1\n[workspace]\nshare = \"node_modules\"\n",
+		"unknown key":      "version = 1\n[workspace]\nextra = true\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Parse([]byte(bad)); err == nil {
+				t.Fatalf("Parse accepted invalid workspace config:\n%s", bad)
+			}
+		})
+	}
+}

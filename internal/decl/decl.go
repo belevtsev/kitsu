@@ -37,9 +37,15 @@ type Check struct {
 	Line    int // the line of its [[check]] header, 0 when unknown
 }
 
+// Workspace configures optional local runner workspace behavior.
+type Workspace struct {
+	Share []string
+}
+
 // File is a valid declaration.
 type File struct {
 	RequireReview bool
+	Workspace     Workspace
 	Checks        []Check
 }
 
@@ -98,9 +104,14 @@ func Plain(text string) string {
 // raw is the file as TOML gives it. The fields of a check are decoded
 // loosely, so that each broken rule gets a sentence of its own.
 type raw struct {
-	RequireReview bool       `toml:"require_review"`
-	Version       any        `toml:"version"`
-	Check         []rawCheck `toml:"check"`
+	RequireReview bool          `toml:"require_review"`
+	Version       any           `toml:"version"`
+	Workspace     *rawWorkspace `toml:"workspace"`
+	Check         []rawCheck    `toml:"check"`
+}
+
+type rawWorkspace struct {
+	Share any `toml:"share"`
 }
 
 type rawCheck struct {
@@ -130,6 +141,11 @@ func Parse(data []byte) (*File, error) {
 		headers = make([]int, len(r.Check)) // written in another form: lines unknown
 	}
 	file := &File{RequireReview: r.RequireReview}
+	if r.Workspace != nil {
+		ws, wsProblems := r.Workspace.workspace(data)
+		file.Workspace = ws
+		problems = append(problems, wsProblems...)
+	}
 	seen := map[string]int{}
 	for i, rc := range r.Check {
 		end := 0
@@ -149,6 +165,39 @@ func Parse(data []byte) (*File, error) {
 		return nil, &Error{Problems: problems}
 	}
 	return file, nil
+}
+
+func (rw rawWorkspace) workspace(data []byte) (Workspace, []Problem) {
+	var ws Workspace
+	if rw.Share == nil {
+		return ws, nil
+	}
+	list, ok := rw.Share.([]any)
+	if !ok {
+		return ws, []Problem{{Line: keyLine(data, 1, 0, "share"), Text: "`workspace.share` must be a list of relative directory paths"}}
+	}
+	var problems []Problem
+	seen := map[string]bool{}
+	for _, item := range list {
+		rawPath, ok := item.(string)
+		if !ok || rawPath == "" || strings.ContainsAny(rawPath, "\\:\x00\r\n") {
+			problems = append(problems, Problem{Line: keyLine(data, 1, 0, "share"), Text: "`workspace.share` entries must be non-empty relative slash paths"})
+			continue
+		}
+		trimmed := strings.TrimSuffix(rawPath, "/")
+		if trimmed == "" || strings.HasPrefix(trimmed, "/") || trimmed == "." || trimmed == ".." ||
+			strings.HasPrefix(trimmed, "../") || strings.Contains(trimmed, "/../") || strings.HasSuffix(trimmed, "/..") ||
+			strings.Contains(trimmed, "//") || trimmed == ".git" || strings.HasPrefix(trimmed, ".git/") || trimmed == FileName {
+			problems = append(problems, Problem{Line: keyLine(data, 1, 0, "share"), Text: fmt.Sprintf("`workspace.share` entry %q must be a clean repository-relative path", Plain(rawPath))})
+			continue
+		}
+		if seen[strings.ToLower(trimmed)] {
+			continue
+		}
+		seen[strings.ToLower(trimmed)] = true
+		ws.Share = append(ws.Share, trimmed)
+	}
+	return ws, problems
 }
 
 // check validates one [[check]] whose header is at line start; the next

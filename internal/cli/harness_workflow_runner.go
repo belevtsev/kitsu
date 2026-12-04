@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/belevtsev/kitsu/v3/internal/harness"
+	"github.com/belevtsev/kitsu/v3/internal/localrunner"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/workflowrunner"
 )
@@ -25,22 +26,30 @@ func workflowBinding(t *harness.Task, c harness.Snapshot, kind string, ids []str
 	return workflowrunner.Digest([]any{workflowIntakeKey(t), t.Scope, t.RepositoryPolicy, w.Test, w.Plan, w.Policy, kind, ids, c})
 }
 
+func checkWorkflowAttemptPreflight(ctx context.Context, s *session, t *harness.Task, step workflowStep, kind, role string, settings roles.SpecialistSettings, rework bool) (workflowStep, bool) {
+	w, v := t.Workflow, step.view
+	if err := validateWorkflowSkills(settings); err != nil {
+		return blockedWorkflowStep(step, err.Error()), true
+	}
+	if rework && w.Rework >= w.ReworkMax {
+		return blockedWorkflowStep(step, "Rework limit reached. Inspect the findings and explicitly extend the rework limit if needed."), true
+	}
+	if err := checkHarnessPolicy(ctx, s, t, v.Candidate.Tree); err != nil {
+		return blockedWorkflowStep(step, err.Error()), true
+	}
+	if role == "quality-engineer" && len(w.TestPolicy) == 0 || role == "developer" && len(s.workflowRunner.Offer().Policy.CodePaths) == 0 && !t.Direct() {
+		return blockedWorkflowStep(step, "The runner policy must approve this role's writable paths."), true
+	}
+	return step, false
+}
+
 func reserveWorkflowAttempt(ctx context.Context, s *session, l *stageLedger, t *harness.Task, step workflowStep) (workflowStep, error) {
 	w, v := t.Workflow, step.view
 	kind, role := v.Next, harness.WorkflowRole(v.Next)
 	settings := w.Roles[role]
-	if err := validateWorkflowSkills(settings); err != nil {
-		return blockedWorkflowStep(step, err.Error()), nil
-	}
 	rework := w.IsRework(kind)
-	if rework && w.Rework >= w.ReworkMax {
-		return blockedWorkflowStep(step, "Rework limit reached. Inspect the findings and explicitly extend the rework limit if needed."), nil
-	}
-	if err := checkHarnessPolicy(ctx, s, t, v.Candidate.Tree); err != nil {
-		return blockedWorkflowStep(step, err.Error()), nil
-	}
-	if role == "quality-engineer" && len(w.TestPolicy) == 0 || role == "developer" && len(s.workflowRunner.Offer().Policy.CodePaths) == 0 && !t.Direct() {
-		return blockedWorkflowStep(step, "The runner policy must approve this role's writable paths."), nil
+	if stopped, stop := checkWorkflowAttemptPreflight(ctx, s, t, step, kind, role, settings, rework); stop {
+		return stopped, nil
 	}
 	var err error
 	if kind == "verify" {
@@ -49,9 +58,12 @@ func reserveWorkflowAttempt(ctx context.Context, s *session, l *stageLedger, t *
 			return step, err
 		}
 	}
-	files, err := workflowFiles(ctx, s, t, v.Candidate, kind == "verify" && t.Scope.Commit)
-	if err != nil {
-		return step, err
+	var files []workflowrunner.File
+	if w.Profile != localrunner.Profile {
+		files, err = workflowFiles(ctx, s, t, v.Candidate, kind == "verify" && t.Scope.Commit)
+		if err != nil {
+			return step, err
+		}
 	}
 	a, err := prepareWorkflowAttempt(l, s, t, v, settings, role, rework, files)
 	if err != nil {
@@ -61,6 +73,12 @@ func reserveWorkflowAttempt(ctx context.Context, s *session, l *stageLedger, t *
 	job, err := prepareWorkflowJob(ctx, s, l, t, v, settings, files)
 	if err != nil {
 		return step, err
+	}
+	if w.Profile == localrunner.Profile {
+		job.Tree = v.Candidate.Tree
+		if kind == "verify" && t.Scope.Commit {
+			job.Tree = v.Candidate.Index
+		}
 	}
 	a.Checks = job.Checks
 	a.Binding = workflowBinding(t, a.Candidate, kind, a.Checks)
@@ -95,7 +113,7 @@ func prepareWorkflowAttempt(l *stageLedger, s *session, t *harness.Task, v harne
 			return nil, err
 		}
 	}
-	if role == "developer" && w.PreCode == nil {
+	if role == "developer" && w.PreCode == nil && w.Profile != localrunner.Profile {
 		if err := l.write(workflowBaselineFile(t.ID), files); err != nil {
 			return nil, err
 		}

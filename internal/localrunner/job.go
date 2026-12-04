@@ -67,7 +67,11 @@ func Supervise(ctx context.Context, dir string, program func(tree string, check 
 	if err := writeJSON(dir, receiptFile, r.sign(got)); err != nil {
 		return err
 	}
-	return errors.Join(os.RemoveAll(filepath.Join(dir, treeDir)), os.Remove(filepath.Join(dir, filesFile)))
+	filesErr := os.Remove(filepath.Join(dir, filesFile))
+	if errors.Is(filesErr, fs.ErrNotExist) {
+		filesErr = nil
+	}
+	return errors.Join(os.RemoveAll(filepath.Join(dir, treeDir)), filesErr)
 }
 
 // watch stops the job when the command that waits for it asks so.
@@ -88,16 +92,22 @@ func watch(ctx context.Context, stop context.CancelFunc, mark string) {
 // the ones after it. What the job returned goes into got.
 func (a attempt) run(ctx context.Context, dir string, program func(string, workflowrunner.Check) (string, error), got *workflowrunner.Receipt) error {
 	var files []workflowrunner.File
-	if err := readJSON(dir, filesFile, &files); err != nil {
-		return err
-	}
 	// A copy of its own: the worker of a supervisor that was killed may still
 	// be writing into the one before. Its name is short, because most programs
 	// on Windows open no path longer than 260 characters.
 	_ = os.RemoveAll(filepath.Join(dir, treeDir))
 	tree := filepath.Join(dir, treeDir, rand.Text()[:8])
-	if err := materialize(ctx, a.Project, tree, files); err != nil {
-		return fmt.Errorf("the private copy of the candidate could not be made: %w", err)
+	if a.Job.Tree != "" {
+		if err := materializeTree(ctx, a.Project, tree, a.Job.Tree, a.Share); err != nil {
+			return fmt.Errorf("the private copy of the candidate could not be made: %w", err)
+		}
+	} else {
+		if err := readJSON(dir, filesFile, &files); err != nil {
+			return err
+		}
+		if err := materialize(ctx, a.Project, tree, files); err != nil {
+			return fmt.Errorf("the private copy of the candidate could not be made: %w", err)
+		}
 	}
 	if a.Job.Role != "" {
 		return a.work(ctx, dir, tree, files, got)

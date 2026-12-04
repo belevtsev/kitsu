@@ -86,7 +86,11 @@ func (a attempt) work(ctx context.Context, dir, tree string, files []workflowrun
 	got.Model, got.Effort = cmp.Or(said.model, job.Model, "default"), job.Effort
 	got.Usage, got.Result = said.usage, said.result
 	if !job.ReadOnly {
-		got.Changes, err = changes(ctx, a.Project, tree, files)
+		if job.Tree != "" {
+			got.Changes, err = changesFromTree(ctx, a.Project, tree, job.Tree, a.Share)
+		} else {
+			got.Changes, err = changes(ctx, a.Project, tree, files)
+		}
 	}
 	return err
 }
