@@ -521,3 +521,72 @@ func TestLocalWorkDashboardArchivedReceiptAndPR(t *testing.T) {
 		t.Fatalf("archived markdown receipt unavailable after worktree auto-clean (exit %d):\n%s", receipt.Code, receipt.Output())
 	}
 }
+
+func TestLocalWorkFromMarkdownAndQueueBatch(t *testing.T) {
+	r := localRunRepo(t, kitsutest.Demo(t))
+	specPath := filepath.Join(t.TempDir(), "greeting-spec.md")
+	if err := os.WriteFile(specPath, []byte("# Greeting Spec\n\nAdd src/spec.txt with a polite greeting.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"codex": {
+			{Write: map[string]string{"src/spec.txt": "spec hello\n"}, Result: completed},
+			{Write: map[string]string{"src/q1.txt": "one\n"}, Result: completed},
+			{Write: map[string]string{"src/q2.txt": "two\n"}, Result: completed},
+		},
+		"claude": {
+			{Diff: true, Result: approved},
+			{Diff: true, Result: approved},
+			{Diff: true, Result: approved},
+		},
+	})
+
+	// 1. kitsu work --from <spec.md> loads request text from Markdown.
+	fromRun := r.Kitsu("work", "--from", specPath, "--id", "from-spec")
+	if fromRun.Code != 0 || !strings.Contains(fromRun.Output(), "next done") {
+		t.Fatalf("kitsu work --from failed, exit %d:\n%s", fromRun.Code, fromRun.Output())
+	}
+	if dev := calls("codex"); len(dev) < 1 || !strings.Contains(dev[0].Prompt, "Add src/spec.txt with a polite greeting.") {
+		t.Fatalf("developer did not receive --from markdown text:\n%v", dev)
+	}
+
+	// 2. Queue 3 tasks; run with batch --max-tokens 200 (each task uses 220 tokens) so 1st runs and 2nd/3rd stay pending.
+	for _, args := range [][]string{
+		{"queue", "add", "First queued change", "--id", "q-one", "--branch", "feat/q1"},
+		{"queue", "add", "--from", specPath, "--id", "q-two", "--branch", "feat/q2"},
+		{"queue", "add", "Third queued change", "--id", "q-three", "--branch", "feat/q3"},
+	} {
+		if add := r.Kitsu(args...); add.Code != 0 {
+			t.Fatalf("%v failed: %s", args, add.Output())
+		}
+	}
+	listed := r.Kitsu("queue", "list")
+	if listed.Code != 0 || !strings.Contains(listed.Stdout, "q-one") || !strings.Contains(listed.Stdout, "q-two") {
+		t.Fatalf("queue list missing items:\n%s", listed.Output())
+	}
+
+	capped := r.Kitsu("queue", "run", "--concurrency", "1", "--max-tokens", "200", "--json")
+	if capped.Code != 0 {
+		t.Fatalf("capped queue run failed, exit %d:\n%s", capped.Code, capped.Output())
+	}
+	var cappedReply map[string]any
+	if err := json.Unmarshal([]byte(capped.Stdout), &cappedReply); err != nil {
+		t.Fatalf("invalid queue run json: %v\n%s", err, capped.Stdout)
+	}
+	if cappedReply["ran"] != float64(1) || cappedReply["token_cap_reached"] != true {
+		t.Fatalf("expected batch cap after 1 task, got %#v", cappedReply)
+	}
+	if got := r.Git("show", "feat/q1:src/q1.txt"); got != "one" {
+		t.Fatalf("feat/q1 missing commit: %q", got)
+	}
+
+	// 3. Clear finished q-one, then run remaining pending task q-two (with cap high enough for 1 more).
+	cleared := r.Kitsu("queue", "clear", "--json")
+	if cleared.Code != 0 || !strings.Contains(cleared.Stdout, `"removed": 1`) {
+		t.Fatalf("queue clear failed: %s", cleared.Output())
+	}
+	rest := r.Kitsu("queue", "run", "--concurrency", "1", "--max-tokens", "200", "--json")
+	if rest.Code != 0 || r.Git("show", "feat/q2:src/q2.txt") != "two" {
+		t.Fatalf("second queue run failed (exit %d):\n%s", rest.Code, rest.Output())
+	}
+}
