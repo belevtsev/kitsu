@@ -38,13 +38,13 @@ func parseRoleSelection(args []string, reset bool) (roleSelectionChange, bool, e
 	global := flags.Bool("global", false, "")
 	var model, reasoning, selected string
 	var roots stringList
-	usage := "usage: kitsu roles reset <role> --host claude|codex [--global] [--json]"
+	usage := "usage: kitsu roles reset <role> --host claude|codex|agy [--global] [--json]"
 	if !reset {
 		flags.StringVar(&model, "model", "", "")
 		flags.StringVar(&reasoning, "reasoning", "", "")
 		flags.StringVar(&selected, "skills", "", "")
 		flags.Var(&roots, "root", "")
-		usage = "usage: kitsu roles set <role> --host claude|codex [--model <model>] [--reasoning <effort>] [--skills <references>] [--global] [--root <directory>] [--json]"
+		usage = "usage: kitsu roles set <role> --host claude|codex|agy [--model <model>] [--reasoning <effort>] [--skills <references>] [--global] [--root <directory>] [--json]"
 	}
 	p, err := parseArgs(flags, args)
 	if err != nil {

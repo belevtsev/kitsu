@@ -37,8 +37,8 @@ func runRoles(ctx context.Context, cfg Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(p.pos) > 0 || p.dash || (*host != "" && *host != "claude" && *host != "codex") || (*task != "" && !taskName.MatchString(*task)) {
-		return usagef("usage: kitsu roles [--host claude|codex] [--task <task>] [--json]; use `kitsu roles --help` for set, reset, check and text")
+	if len(p.pos) > 0 || p.dash || (*host != "" && !uxValidHost(*host)) || (*task != "" && !taskName.MatchString(*task)) {
+		return usagef("usage: kitsu roles [--host claude|codex|agy] [--task <task>] [--json]; use `kitsu roles --help` for set, reset, check and text")
 	}
 	config, err := rolesConfig(ctx)
 	if err != nil {
@@ -60,11 +60,12 @@ func printLegacyRoles(cfg Config, all []roles.Role, config *roles.Config, host s
 	}
 	var table strings.Builder
 	w := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ROLE\tCLAUDE CODE\tCODEX\tTEXT")
+	fmt.Fprintln(w, "ROLE\tCLAUDE CODE\tCODEX\tAGY\tTEXT")
 	for _, r := range all {
-		fmt.Fprintf(w, "%s\t%s, %s\t%s, %s\t%d\n", r.ID,
-			r.Models["claude"].Model, r.Models["claude"].Effort,
-			r.Models["codex"].Model, r.Models["codex"].Effort, roles.TextSize(r.ID))
+		fmt.Fprintf(w, "%s\t%s, %s\t%s, %s\t%s, %s\t%d\n", r.ID,
+			roleModelText(r.Models["claude"].Model), r.Models["claude"].Effort,
+			roleModelText(r.Models["codex"].Model), r.Models["codex"].Effort,
+			roleModelText(r.Models["agy"].Model), r.Models["agy"].Effort, roles.TextSize(r.ID))
 	}
 	if err := w.Flush(); err != nil {
 		return failf("%v", err)
@@ -79,7 +80,7 @@ func printLegacyRoles(cfg Config, all []roles.Role, config *roles.Config, host s
 	}
 	printRoleSkillLists(cfg, config, roles.Coordinator, "Coordinator skills")
 	fmt.Fprintf(cfg.Out, "\nTEXT is the size of the role's text in characters; the coordinator's instructions have %d.\n", roles.TextSize(roles.Coordinator))
-	fmt.Fprintf(cfg.Out, "Use `kitsu roles set <role> --host claude|codex --model <model> --reasoning <effort>`.\nOverrides and test paths live in %s.\n", roles.FileName)
+	fmt.Fprintf(cfg.Out, "Use `kitsu roles set <role> --host claude|codex|agy --model <model> --reasoning <effort>`.\nOverrides and test paths live in %s.\n", roles.FileName)
 	return nil
 }
 
@@ -108,7 +109,7 @@ func printHostRoles(cfg Config, all []roles.Role, config *roles.Config, host str
 	w := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(w, "ROLE\t%s\tTEXT\n", strings.ToUpper(host))
 	for _, r := range all {
-		fmt.Fprintf(w, "%s\t%s, %s\t%d\n", r.ID, r.Models[host].Model, r.Models[host].Effort, roles.TextSize(r.ID))
+		fmt.Fprintf(w, "%s\t%s, %s\t%d\n", r.ID, roleModelText(r.Models[host].Model), r.Models[host].Effort, roles.TextSize(r.ID))
 	}
 	if err := w.Flush(); err != nil {
 		return failf("%v", err)
@@ -157,7 +158,7 @@ func printConfiguredRoles(cfg Config, all []roles.Role, config *roles.Config, ho
 	w := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "ROLE\tHOST\tMODEL\tREASONING")
 	for _, row := range rows {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", row.Role, row.Host, row.Model.Model, roleEffortText(row.Effort))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", row.Role, row.Host, roleModelText(row.Model.Model), roleEffortText(row.Effort))
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -169,6 +170,13 @@ func printConfiguredRoles(cfg Config, all []roles.Role, config *roles.Config, ho
 		writeRoleLine(cfg.Out, "    Skills: "+skillListText(row.Skills))
 	}
 	return nil
+}
+
+func roleModelText(model string) string {
+	if model == "" {
+		return "host default"
+	}
+	return model
 }
 
 func roleEffortText(effort string) string {
@@ -391,7 +399,7 @@ func alignedHelp(rows ...[2]string) string {
 
 func roleTableHelp() string {
 	return alignedHelp(
-		[2]string{"--host claude|codex", "select a host; required with set and reset"},
+		[2]string{"--host claude|codex|agy", "select a host; required with set and reset"},
 		[2]string{"--json", "print the roles as one JSON object"},
 		[2]string{"set <role>", "save model, reasoning, and/or skill overrides in kitsu-roles.toml"},
 		[2]string{"--model <model>", "with set: change only this role's model for the selected host"},

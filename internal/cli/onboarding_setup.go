@@ -13,7 +13,7 @@ func runUXAgentSetup(ctx context.Context, cfg Config, args []string) error {
 	var host, archiveDir string
 	var noTeam bool
 	flags := newFlags("agent setup")
-	bindOnboardingHost(flags, &host)
+	bindPluginHost(flags, &host)
 	flags.BoolVar(&noTeam, "no-team", false, "")
 	flags.Func("archive-dir", "", func(value string) error {
 		if archiveDir != "" || value == "" {

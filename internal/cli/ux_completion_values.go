@@ -182,7 +182,7 @@ func uxCompletionModels(ctx context.Context, state uxCompleteState) []uxSuggesti
 
 func uxCompletionSkills(ctx context.Context, state uxCompleteState) []uxSuggestion {
 	root, host := uxCompletionRoot(ctx), uxCompletionHost(ctx, state)
-	if host != "codex" && host != "claude" {
+	if !uxValidHost(host) {
 		return nil
 	}
 	if state.command.path == "skill detach" {

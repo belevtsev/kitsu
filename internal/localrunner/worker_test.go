@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -198,7 +199,7 @@ func TestClaudeAllowedToolsScopesCheckCommands(t *testing.T) {
 		Kind: "implement", Role: "developer", Host: "claude",
 		Prompt: "Fix bug", Schema: json.RawMessage(`{"type":"object"}`),
 	}
-	devArgs, _, _, err := launch(devJob, checks, dir, tree, &answer{})
+	devArgs, _, _, _, err := launch(devJob, checks, dir, tree, &answer{})
 	if err != nil {
 		t.Fatalf("launch developer: %v", err)
 	}
@@ -215,7 +216,7 @@ func TestClaudeAllowedToolsScopesCheckCommands(t *testing.T) {
 		Kind: "review", Role: "reviewer", Host: "claude", ReadOnly: true,
 		Prompt: "Review change", Schema: json.RawMessage(`{"type":"object"}`),
 	}
-	revArgs, _, _, err := launch(revJob, checks, dir, tree, &answer{})
+	revArgs, _, _, _, err := launch(revJob, checks, dir, tree, &answer{})
 	if err != nil {
 		t.Fatalf("launch reviewer: %v", err)
 	}
@@ -296,5 +297,130 @@ exit 1
 	authCount, _ := os.ReadFile(filepath.Join(filepath.Dir(authScript), "count"))
 	if strings.TrimSpace(string(authCount)) != "1" {
 		t.Fatalf("auth error should not be retried, got %q attempts", strings.TrimSpace(string(authCount)))
+	}
+}
+
+func TestAgyLaunchArgsAndScopedSettings(t *testing.T) {
+	checks := []workflowrunner.Check{
+		{ID: "unit", Argv: []string{"go", "test", "./..."}},
+		{ID: "lint", Argv: []string{"/usr/local/bin/golangci-lint", "run"}},
+	}
+	dir, tree := t.TempDir(), t.TempDir()
+	devJob := workflowrunner.Job{
+		Kind: "implement", Role: "developer", Host: "agy",
+		Model: "gemini-4-neon-high", Effort: "high",
+		Prompt: "Fix bug", Schema: json.RawMessage(`{"type":"object"}`),
+	}
+	devArgs, devStdin, _, _, err := launch(devJob, checks, dir, tree, &answer{})
+	if err != nil {
+		t.Fatalf("launch agy developer: %v", err)
+	}
+	for _, want := range []string{"--input-format", "stream-json", "--output-format", "--disable-slash-commands", "--sandbox", "--mode", "accept-edits", "--model", "gemini-4-neon-high", "--effort", "high", "--settings", "--json-schema"} {
+		if !slices.Contains(devArgs, want) {
+			t.Errorf("developer agy args missing %q: %v", want, devArgs)
+		}
+	}
+	stdinBytes, err := io.ReadAll(devStdin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdinMsg struct {
+		Event   string `json:"event"`
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	}
+	if err := json.Unmarshal(stdinBytes, &stdinMsg); err != nil || stdinMsg.Event != "user" || stdinMsg.Message.Content != "Fix bug" {
+		t.Fatalf("unexpected agy stdin message: %q (err=%v)", string(stdinBytes), err)
+	}
+	settingsIdx := slices.Index(devArgs, "--settings")
+	rawDevSettings, err := os.ReadFile(devArgs[settingsIdx+1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var devSettings struct {
+		ToolPermission    string   `json:"toolPermission"`
+		TrustedWorkspaces []string `json:"trustedWorkspaces"`
+		Permissions       struct {
+			Allow []string `json:"allow"`
+			Deny  []string `json:"deny"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(rawDevSettings, &devSettings); err != nil {
+		t.Fatal(err)
+	}
+	if devSettings.ToolPermission != "proceed-in-sandbox" || len(devSettings.TrustedWorkspaces) == 0 ||
+		!slices.Contains(devSettings.Permissions.Allow, "command(go)") ||
+		!slices.Contains(devSettings.Permissions.Allow, "command(/usr/local/bin/golangci-lint)") ||
+		!slices.Contains(devSettings.Permissions.Allow, "write_file("+filepath.ToSlash(filepath.Clean(tree))+")") ||
+		len(devSettings.Permissions.Deny) != 0 {
+		t.Errorf("developer agy settings = %+v", devSettings)
+	}
+
+	revDir := t.TempDir()
+	revJob := workflowrunner.Job{
+		Kind: "review", Role: "reviewer", Host: "agy", ReadOnly: true,
+		Effort: "high", Prompt: "Review change", Schema: json.RawMessage(`{"type":"object"}`),
+	}
+	revArgs, _, _, _, err := launch(revJob, checks, revDir, tree, &answer{})
+	if err != nil {
+		t.Fatalf("launch agy reviewer: %v", err)
+	}
+	if slices.Contains(revArgs, "--mode") || slices.Contains(revArgs, "--model") {
+		t.Errorf("read-only agy reviewer with default model should omit --mode and --model: %v", revArgs)
+	}
+	revSettingsIdx := slices.Index(revArgs, "--settings")
+	rawRevSettings, err := os.ReadFile(revArgs[revSettingsIdx+1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var revSettings struct {
+		ToolPermission string `json:"toolPermission"`
+		Permissions    struct {
+			Allow []string `json:"allow"`
+			Deny  []string `json:"deny"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(rawRevSettings, &revSettings); err != nil {
+		t.Fatal(err)
+	}
+	if revSettings.ToolPermission != "request-review" || !slices.Contains(revSettings.Permissions.Allow, "command(git diff)") || !slices.Contains(revSettings.Permissions.Deny, "write_file(*)") {
+		t.Errorf("reviewer agy settings missing read-only rules: %+v", revSettings)
+	}
+}
+
+func TestAgyStreamParserCapturesSessionModelOutputAndUsage(t *testing.T) {
+	said := &answer{}
+	events := []string{
+		`{"event":"init","conversation_id":"a6a583e9-6fd8-4709-9bcb-379692a19d9a","init":{"model":"gemini-4-neon-high"}}`,
+		`{"event":"step_update","step":{"index":0}}`,
+		`{"event":"result","result":{"conversation_id":"a6a583e9-6fd8-4709-9bcb-379692a19d9a","status":"SUCCESS","structured_output":{"status":"complete","note":"Done."},"usage":{"input_tokens":1000,"cache_read_tokens":250,"output_tokens":120,"thinking_tokens":80}}}`,
+	}
+	for _, line := range events {
+		if err := said.agy([]byte(line)); err != nil {
+			t.Fatalf("agy(%s): %v", line, err)
+		}
+	}
+	if !said.done || said.session != "a6a583e9-6fd8-4709-9bcb-379692a19d9a" || said.model != "gemini-4-neon-high" ||
+		string(said.result) != `{"status":"complete","note":"Done."}` ||
+		said.usage["input_tokens"] != 1250 ||
+		said.usage["cached_input_tokens"] != 250 ||
+		said.usage["output_tokens"] != 120 ||
+		said.usage["reasoning_output_tokens"] != 80 {
+		t.Fatalf("unexpected agy answer: done=%v session=%q model=%q result=%s usage=%v", said.done, said.session, said.model, said.result, said.usage)
+	}
+
+	deniedSaid := &answer{}
+	if err := deniedSaid.agy([]byte(`{"event":"result","result":{"conversation_id":"c-deny","status":"SUCCESS","response":"","denied_actions":[{"action":"write_file"}]}}`)); err == nil || !strings.Contains(err.Error(), "permissions blocked the assignment (write_file)") {
+		t.Fatalf("expected denied_actions error, got %v", err)
+	}
+
+	errSaid := &answer{}
+	if err := errSaid.agy([]byte(`{"event":"result","result":{"conversation_id":"c-err","status":"FAILED","error":{"message":"quota exceeded"}}}`)); err == nil || !strings.Contains(err.Error(), "a limit of the host was reached") {
+		t.Fatalf("expected diagnosed quota error, got %v", err)
+	}
+	modelErrSaid := &answer{}
+	if err := modelErrSaid.agy([]byte(`{"event":"result","result":{"conversation_id":"c-model","status":"FAILED","error":"invalid model selection"}}`)); err == nil || !strings.Contains(err.Error(), "not supported by the host") {
+		t.Fatalf("expected diagnosed invalid model error, got %v", err)
 	}
 }

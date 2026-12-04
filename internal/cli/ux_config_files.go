@@ -60,7 +60,7 @@ func uxReadPreference(path string) (string, uxSnapshot, error) {
 	if value, exists := fields["host"]; exists {
 		host, ok := value.(string)
 		if !ok || !uxValidHost(host) {
-			return "", file, fmt.Errorf("%s: host must be codex or claude", path)
+			return "", file, fmt.Errorf("%s: host must be codex, claude, or agy", path)
 		}
 		return host, file, nil
 	}
@@ -69,7 +69,7 @@ func uxReadPreference(path string) (string, uxSnapshot, error) {
 
 func uxSavePreference(ctx context.Context, before uxSnapshot, host string) error {
 	if host != "" && !uxValidHost(host) {
-		return fmt.Errorf("host must be codex or claude")
+		return fmt.Errorf("host must be codex, claude, or agy")
 	}
 	if !before.exists && host == "" {
 		return nil

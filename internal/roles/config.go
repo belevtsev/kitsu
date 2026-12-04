@@ -285,7 +285,7 @@ func (p *parser) configuredRoles(value any) {
 		}
 		host, _ := fields["host"].(string)
 		if !slices.Contains(Hosts, host) {
-			p.fail(header, "`host` under [%s] must be `codex` or `claude`", name)
+			p.fail(header, "`host` under [%s] must be `codex`, `claude`, or `agy`", name)
 			continue
 		}
 		p.cfg.assignments[role] = host

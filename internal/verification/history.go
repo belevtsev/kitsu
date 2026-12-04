@@ -228,7 +228,7 @@ func validateHistorySelections(selections []SelectionRef) error {
 	seen := map[string]bool{}
 	roles := []string{"coordinator", "lookup", "spec-writer", "architect", "quality-engineer", "developer", "reviewer", "git"}
 	for _, s := range selections {
-		if !historyHash(s.ID) || (s.Host != "codex" && s.Host != "claude") || !slices.Contains(roles, s.Role) || seen[s.ID] {
+		if !historyHash(s.ID) || (s.Host != "codex" && s.Host != "claude" && s.Host != "agy") || !slices.Contains(roles, s.Role) || seen[s.ID] {
 			return errors.New("verification selections require unique receipt SHA256 ids and valid host and role")
 		}
 		seen[s.ID] = true

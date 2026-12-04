@@ -6,7 +6,8 @@ import (
 )
 
 func uxCommands() []uxCommand {
-	host := uxOption("host", "codex|claude", "override the saved CLI host preference", "codex", "claude")
+	host := uxOption("host", "codex|claude|agy", "override the saved CLI host preference", "codex", "claude", "agy")
+	pluginHost := uxOption("host", "codex|claude", "override the saved CLI host preference", "codex", "claude")
 	json := uxOption("json", "", "print machine-readable JSON without prompts or styling")
 	global := uxOption("global", "", "edit personal settings instead of repository settings; role settings permit skills only")
 	root := uxOption("root", "directory", "include an original skill directory or collection; repeatable")
@@ -15,9 +16,9 @@ func uxCommands() []uxCommand {
 	role := uxOption("role", "role", "role receiving skill selections")
 	accessible := uxOption("accessible", "", "use descriptive accessible prompts instead of the full-screen form")
 	list := []uxCommand{
-		{path: "agent setup", summary: "Install the verified Kitsu plugin from a local release bundle", flags: []uxFlag{host, uxOption("archive-dir", "directory", "required directory containing kitsu-plugin.zip and SHA256SUMS"), uxOption("no-team", "", "leave out, or remove, the role plugin kitsu-team")}, examples: []string{"kitsu agent setup --host codex --archive-dir /path/to/kitsu-archives"}, run: runUXAgentSetup, host: true, requiredHost: true},
+		{path: "agent setup", summary: "Install the verified Kitsu plugin from a local release bundle", flags: []uxFlag{pluginHost, uxOption("archive-dir", "directory", "required directory containing kitsu-plugin.zip and SHA256SUMS"), uxOption("no-team", "", "leave out, or remove, the role plugin kitsu-team")}, examples: []string{"kitsu agent setup --host codex --archive-dir /path/to/kitsu-archives"}, run: runUXAgentSetup, host: true, requiredHost: true},
 		{path: "agent check", summary: "Check local CLI, plugin, task skill and hooks without executing the host", flags: []uxFlag{host, json}, run: runUXAgentCheck, host: true, requiredHost: true},
-		{path: "task start", args: "[<request>]", summary: "Open an interactive agent host with the Kitsu task skill", flags: []uxFlag{host, uxOption("print", "", "print diagnostics and the handoff prompt without opening the host"), json}, operands: [][2]string{{"request", "one nonempty request; quote the complete request"}}, examples: []string{"kitsu task start \"Plan a login screen\" --host codex --until plan", "kitsu task start \"Fix the failing test\" --host claude --print", "kitsu task start --resume fix-login --host codex"}, run: runUXTaskStart, host: true, requiredHost: true},
+		{path: "task start", args: "[<request>]", summary: "Open an interactive agent host with the Kitsu task skill", flags: []uxFlag{pluginHost, uxOption("print", "", "print diagnostics and the handoff prompt without opening the host"), json}, operands: [][2]string{{"request", "one nonempty request; quote the complete request"}}, examples: []string{"kitsu task start \"Plan a login screen\" --host codex --until plan", "kitsu task start \"Fix the failing test\" --host claude --print", "kitsu task start --resume fix-login --host codex"}, run: runUXTaskStart, host: true, requiredHost: true},
 		{path: "task list", summary: "List daily requests, managed tasks and saved small-task histories", flags: []uxFlag{json}, run: runUXTaskList},
 		{path: "task show", args: "<task>", summary: "Show task records, or an explicit bounded coordinator snapshot/delta", flags: []uxFlag{json, uxOption("review-ticket", "id", "read the reserved candidate, findings and work notes for the independent reviewer as JSON"), uxOption("review-brief", "", "read the shorter handoff for the reserved reviewer"), uxOption("compact", "", "return a full coordinator snapshot with references; always JSON"), uxOption("since", "snapshot-id", "return only sections changed since a retained snapshot; implies --compact"), uxOption("max-bytes", "bytes", "compact response byte limit; default 16384, range 512 to 1048576")}, run: runUXTaskShow},
 		{path: "task check", args: "[<task>]", summary: "Check saved task records offline", run: uxLegacy("change", "check")},

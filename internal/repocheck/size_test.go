@@ -12,10 +12,10 @@ import (
 // Test files and testdata do not count.
 const (
 	maxCoreLines         = 6657 // Includes strict pre-push framing with a denial of dropped input, held index copies, workspace share declarations, git worktree/push/PR helpers, auto-detected init share dirs and protections for runner approvals, local check approvals, host notices, the task ledger and the local runner key and cache.
-	maxRolesLines        = 4588 // Existing per-host settings, single-host assignments, repository role initialization, change validation and Claude context-suffix matching.
-	maxSkillLines        = 2009
-	maxUXLines           = 3568 // Shared routing, top-level leaf dispatch, queue group, worktree/running task dashboard views, help, install defaults, forms, completion and approval.
-	maxOnboardingLines   = 2130 // Local setup diagnostics, verified installation of both plugins with the role plugin's off switch, and explicit host handoff.
+	maxRolesLines        = 4596 // Existing per-host settings, single-host assignments, repository role initialization, change validation, Claude context-suffix matching and Antigravity CLI host defaults.
+	maxSkillLines        = 2032
+	maxUXLines           = 3569 // Shared routing, top-level leaf dispatch, queue group, worktree/running task dashboard views, help, install defaults, forms, completion and approval.
+	maxOnboardingLines   = 2174 // Local setup diagnostics (including Antigravity CLI readiness), verified installation of both plugins with the role plugin's off switch, and explicit host handoff.
 	maxContextLines      = 2000 // Opt-in Go collection, briefs, compact checks and private artifacts.
 	maxWorkerLines       = 1500 // Saved dispatch, local intervals, bounded QE hints and configured handback checks.
 	maxProtocolLines     = 700  // Explicit native launch descriptions and bounded untrusted hand-backs.
@@ -23,7 +23,7 @@ const (
 	maxVerificationLines = 2200 // Behavioral plans, shared history and current local task observations.
 	maxInsightLines      = 3000 // Read-only workflow diagnostics, optional notes and explicit budget metadata.
 	maxConfiguredLines   = 3456 // Persisted role orchestration, the supervised runner protocol, runner interface, repair failure logs, inline reviewer diffs, verified local skill delivery, delta local imports, token-limit pauses, detached dispatch, isolated branch worktrees, --from ticket intake, auto-PR delivery, local plan/tests and notifications.
-	maxLocalRunnerLines  = 3180 // Local runner: Git tree materialization, shared ignored dependencies with main-worktree fallback, transient host retries, scoped Claude tool permissions, live heartbeats, detached drivers, logs/stop control, kitsu work shortcut, auto-cleaned worktrees, archived receipts, dashboard views, batch queue execution, notifications and headless agents.
+	maxLocalRunnerLines  = 3367 // Local runner: Git tree materialization, shared ignored dependencies with main-worktree fallback, transient host retries, scoped Claude and Antigravity CLI permissions, live heartbeats, detached drivers, logs/stop control, kitsu work shortcut, auto-cleaned worktrees, archived receipts, dashboard views, batch queue execution, notifications and headless agents.
 )
 
 // localRunnerCode includes the detached start in internal/proc, which exists

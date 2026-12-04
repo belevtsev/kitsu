@@ -13,7 +13,7 @@ import (
 
 const uxCheckoutConfigFile = "kitsu-cli.toml"
 
-func uxValidHost(host string) bool { return host == "codex" || host == "claude" }
+func uxValidHost(host string) bool { return host == "codex" || host == "claude" || host == "agy" }
 
 func uxPersonalConfigPath() (string, error) {
 	dir, err := os.UserConfigDir()
@@ -57,7 +57,7 @@ func uxConfigPaths(ctx context.Context) (checkout, personal string, err error) {
 func uxHostPreference(ctx context.Context) (host, source string, err error) {
 	if value := os.Getenv("KITSU_HOST"); value != "" {
 		if !uxValidHost(value) {
-			return "", "KITSU_HOST", usagef("KITSU_HOST must be codex or claude")
+			return "", "KITSU_HOST", usagef("KITSU_HOST must be codex, claude, or agy")
 		}
 		return value, "KITSU_HOST", nil
 	}
@@ -101,7 +101,7 @@ func uxHostArgs(ctx context.Context, args []string, required bool) ([]string, er
 	}
 	if host == "" {
 		if required {
-			return nil, usagef("select --host codex|claude or save a preference with `kitsu config set host <host>`")
+			return nil, usagef("select --host codex|claude|agy or save a preference with `kitsu config set host <host>`")
 		}
 		return args, nil
 	}

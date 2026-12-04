@@ -12,7 +12,7 @@ import (
 )
 
 // Hosts are the agent hosts a role has a model on.
-var Hosts = []string{"claude", "codex"}
+var Hosts = []string{"claude", "codex", "agy"}
 
 // Model is the model and the effort a role runs with on one host.
 type Model struct {
@@ -32,17 +32,17 @@ type Role struct {
 }
 
 var (
-	substantive  = map[string]Model{"claude": {"opus", "high"}, "codex": {"gpt-6.1-sol", "high"}}
-	testWriting  = map[string]Model{"claude": {"sonnet", "high"}, "codex": {"gpt-6.1-sol", "high"}}
-	implementing = map[string]Model{"claude": {"sonnet", "high"}, "codex": {"gpt-6.1-terra", "high"}}
+	substantive  = map[string]Model{"claude": {"opus", "high"}, "codex": {"gpt-6.1-sol", "high"}, "agy": {"", "high"}}
+	testWriting  = map[string]Model{"claude": {"sonnet", "high"}, "codex": {"gpt-6.1-sol", "high"}, "agy": {"", "high"}}
+	implementing = map[string]Model{"claude": {"sonnet", "high"}, "codex": {"gpt-6.1-terra", "high"}, "agy": {"", "high"}}
 	// deciding is for the design and for its review: a review never runs at
 	// a lower effort than the work it reviews.
-	deciding = map[string]Model{"claude": {"opus", "max"}, "codex": {"gpt-6.1-sol", "max"}}
+	deciding = map[string]Model{"claude": {"opus", "max"}, "codex": {"gpt-6.1-sol", "max"}, "agy": {"", "high"}}
 	// dailyReview is the reviewer of a daily task. It reads one diff against
 	// one request on every task that requires a review, so it starts cheaper
 	// than the review of a design. Its effect on what a review finds is not
 	// measured yet.
-	dailyReview = map[string]Model{"claude": {"sonnet", "high"}, "codex": {"gpt-6.1-sol", "high"}}
+	dailyReview = map[string]Model{"claude": {"sonnet", "high"}, "codex": {"gpt-6.1-sol", "high"}, "agy": {"", "high"}}
 	writing     = []string{"Read", "Grep", "Glob", "Edit", "Write", "Skill"}
 	building    = []string{"Read", "Grep", "Glob", "Edit", "Write", "Bash", "Skill"}
 )
@@ -52,7 +52,7 @@ var defaults = []Role{
 	{
 		ID: "lookup", Job: "Finds files, facts and existing specifications, and reports where they are.",
 		Writes: "nothing",
-		Models: map[string]Model{"claude": {"haiku", "medium"}, "codex": {"gpt-6-luna", "medium"}},
+		Models: map[string]Model{"claude": {"haiku", "medium"}, "codex": {"gpt-6-luna", "medium"}, "agy": {"", "medium"}},
 		Tools:  []string{"Read", "Grep", "Glob", "WebFetch", "WebSearch", "Skill"},
 	},
 	{
@@ -83,7 +83,7 @@ var defaults = []Role{
 	{
 		ID: "git", Job: "Runs the checks and makes the commit through the gate.",
 		Writes: "nothing",
-		Models: map[string]Model{"claude": {"haiku", "low"}, "codex": {"gpt-6-luna", "low"}},
+		Models: map[string]Model{"claude": {"haiku", "low"}, "codex": {"gpt-6-luna", "low"}, "agy": {"", "low"}},
 		Tools:  []string{"Read", "Grep", "Glob", "Bash", "Skill"},
 	},
 }

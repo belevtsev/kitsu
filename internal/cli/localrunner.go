@@ -243,6 +243,7 @@ func localHosts(preferred string, installed []string) (developer, reviewer strin
 	for _, host := range installed {
 		if host != developer {
 			reviewer = host
+			break
 		}
 	}
 	return developer, reviewer
@@ -300,7 +301,7 @@ func announceWorkflow(ctx context.Context, s *session, o workflowOptions) {
 	case !o.local:
 		fmt.Fprintln(s.cfg.Err, roleWorkflowCost+" Supervised runs are not measured.")
 	case !o.json && task != nil:
-		fmt.Fprintln(s.cfg.Err, "Runner: local. The approved checks of kitsu.toml and each agent run as you, in a private copy of your change. An agent is a fresh Codex or Claude Code process and uses tokens of your account.")
+		fmt.Fprintln(s.cfg.Err, "Runner: local. The approved checks of kitsu.toml and each agent run as you, in a private copy of your change. An agent is a fresh Codex, Claude Code, or Antigravity CLI process and uses tokens of your account.")
 		required, _ := repositoryRequiresReview(ctx, s, task, task.Start)
 		fmt.Fprintln(s.cfg.Err, localStages(task, s.workflowRunner.Offer().Policy.Checks, required))
 	}
