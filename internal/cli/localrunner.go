@@ -377,7 +377,7 @@ func printWorkflowUsage(s *session, id string) {
 	for _, a := range t.Workflow.Attempts {
 		elapsed += a.Elapsed
 		if a.Role == "" {
-			fmt.Fprintf(w, "%s\tchecks\t%s\n", a.Action, a.Elapsed.Round(time.Second/10))
+			fmt.Fprintf(w, "%s\tchecks\t%s\t\t\t\n", a.Action, a.Elapsed.Round(time.Second/10))
 			continue
 		}
 		in, hit, out := a.Usage["input_tokens"], a.Usage["cached_input_tokens"], a.Usage["output_tokens"]

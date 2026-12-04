@@ -86,10 +86,10 @@ func receiptVerification(ctx context.Context, s *session, task *harness.Task) sa
 }
 
 func receiptVerifiedCommit(ctx context.Context, s *session, task *harness.Task, c harness.Snapshot) (string, string) {
-	if c.Tree != c.Index {
+	if c.Tree != c.Index && task.Workflow == nil {
 		return "", ""
 	}
-	if receiptObjectID.MatchString(c.Head) && c.MergeHeads == "" {
+	if c.Tree == c.Index && receiptObjectID.MatchString(c.Head) && c.MergeHeads == "" {
 		if tree, _, err := s.repo.CommitContents(ctx, c.Head); err == nil && tree == c.Tree {
 			return c.Head, "verified_existing_commit"
 		}
@@ -233,8 +233,11 @@ func receiptReview(ctx context.Context, s *session, task *harness.Task, result s
 		return "Only an earlier candidate has a recorded review."
 	}
 	level := "Agent-reported review"
-	if native := review.NativeReview; native != nil && native.Parent != "" && native.Worker != "" {
-		switch native.Host {
+	switch {
+	case task.Workflow != nil && currentWorkflowReview(s, task, review):
+		level = "Runner-signed review" + localRunnerMark(task)
+	case review.NativeReview != nil && review.NativeReview.Parent != "" && review.NativeReview.Worker != "":
+		switch review.NativeReview.Host {
 		case "codex":
 			level = "Host-observed review (Codex)"
 		case "claude":

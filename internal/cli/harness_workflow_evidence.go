@@ -62,7 +62,7 @@ func acceptWorkflowChecks(ctx context.Context, s *session, l *stageLedger, task 
 	var proof, failed *harness.Proof
 	passing := map[string]harness.CheckRun{}
 	for _, check := range got.Checks {
-		p, declared, err := retainWorkflowCheck(ctx, s, task, check, task.Scope.Commit)
+		p, declared, err := retainWorkflowCheck(ctx, s, task, check, true)
 		if err != nil {
 			return err
 		}

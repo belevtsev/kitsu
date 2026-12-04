@@ -126,7 +126,13 @@ func (said *answer) codex(data []byte) error {
 	case "turn.completed":
 		u := event.Usage
 		said.done = true
-		said.usage = map[string]int64{"input_tokens": u.Input, "cached_input_tokens": u.Cached, "output_tokens": u.Output, "reasoning_output_tokens": u.Reasoning}
+		if said.usage == nil {
+			said.usage = map[string]int64{}
+		}
+		said.usage["input_tokens"] += u.Input
+		said.usage["cached_input_tokens"] += u.Cached
+		said.usage["output_tokens"] += u.Output
+		said.usage["reasoning_output_tokens"] += u.Reasoning
 	case "turn.failed":
 		return errors.New(diagnose(event.Error.Message))
 	case "item.completed":

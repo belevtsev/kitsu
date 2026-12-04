@@ -73,3 +73,15 @@ func TestThePathsHaveOneDefinition(t *testing.T) {
 		}
 	}
 }
+
+func TestObservedModelMatchesClaudeContextSuffix(t *testing.T) {
+	if !ObservedModelMatches("claude", "claude-opus-4-6", "claude-opus-4-6[1m]") {
+		t.Error("expected claude-opus-4-6[1m] to match claude-opus-4-6 on claude")
+	}
+	if ObservedModelMatches("codex", "gpt-6.1-sol", "gpt-6.1-sol[1m]") {
+		t.Error("did not expect bracket suffix matching on codex")
+	}
+	if ObservedModelMatches("claude", "claude-opus-4-6", "claude-sonnet-4-6[1m]") {
+		t.Error("did not expect sonnet to match opus")
+	}
+}
