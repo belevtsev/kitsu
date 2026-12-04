@@ -2,11 +2,9 @@
 
 | Scenario | Test file | Text |
 | --- | --- | --- |
-| Resume intake with actionable story advice | internal/cli/adviser_story_review_test.go | TestConfiguredStoryReviewIntake |
 | Read a concise feature review assignment in either host | scenarios/harness/feature_review_brief_test.go | TestFeatureReviewBrief |
 | Start required review after a repaired candidate passes | scenarios/harness/verify_before_review_test.go | TestVerifyFeatureBeforeFirstReview |
 | Keep early verification within the approved checkout and declaration | scenarios/harness/verify_before_review_test.go | TestVerifyBeforeReviewConsentChanges |
-| Resume configured story intake after a result or interruption | internal/cli/adviser_story_review_test.go | TestConfiguredStoryReviewIntake |
 | Resume saved verification in either host | scenarios/harness/feature_handoffs_test.go | TestFeatureHandoffReplaysInBothHosts |
 | Deliver JSON export | scenarios/harness/feature_delivery_test.go | TestVerifiedFeatureDelivery |
 | Revise scope or withdraw check approval | scenarios/harness/feature_delivery_test.go | TestVerifiedFeatureDelivery |

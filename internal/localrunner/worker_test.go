@@ -187,3 +187,114 @@ func TestCodexAccumulatesUsageAcrossTurns(t *testing.T) {
 		t.Fatalf("unexpected accumulated codex usage: done=%v session=%q usage=%v", said.done, said.session, said.usage)
 	}
 }
+
+func TestClaudeAllowedToolsScopesCheckCommands(t *testing.T) {
+	checks := []workflowrunner.Check{
+		{ID: "unit", Argv: []string{"go", "test", "./..."}},
+		{ID: "lint", Argv: []string{"/usr/local/bin/golangci-lint", "run"}},
+	}
+	dir, tree := t.TempDir(), t.TempDir()
+	devJob := workflowrunner.Job{
+		Kind: "implement", Role: "developer", Host: "claude",
+		Prompt: "Fix bug", Schema: json.RawMessage(`{"type":"object"}`),
+	}
+	devArgs, _, _, err := launch(devJob, checks, dir, tree, &answer{})
+	if err != nil {
+		t.Fatalf("launch developer: %v", err)
+	}
+	i := slices.Index(devArgs, "--allowedTools")
+	if i < 0 || i+1 >= len(devArgs) {
+		t.Fatalf("developer claude args missing --allowedTools: %v", devArgs)
+	}
+	wantDev := "Read,Grep,Glob,Edit,Write,Bash(go:*),Bash(/usr/local/bin/golangci-lint:*)"
+	if devArgs[i+1] != wantDev {
+		t.Errorf("developer --allowedTools = %q, want %q", devArgs[i+1], wantDev)
+	}
+
+	revJob := workflowrunner.Job{
+		Kind: "review", Role: "reviewer", Host: "claude", ReadOnly: true,
+		Prompt: "Review change", Schema: json.RawMessage(`{"type":"object"}`),
+	}
+	revArgs, _, _, err := launch(revJob, checks, dir, tree, &answer{})
+	if err != nil {
+		t.Fatalf("launch reviewer: %v", err)
+	}
+	wantRev := "Read,Grep,Glob,Bash(git diff:*),Bash(git show:*),Bash(git log:*),Bash(git status:*)"
+	j := slices.Index(revArgs, "--allowedTools")
+	if j < 0 || j+1 >= len(revArgs) || revArgs[j+1] != wantRev {
+		t.Errorf("reviewer --allowedTools = %v, want %q", revArgs, wantRev)
+	}
+}
+
+func TestLocalRunnerRetriesTransientHostFailures(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake host")
+	}
+	origBackoffs := retryBackoffs
+	retryBackoffs = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { retryBackoffs = origBackoffs })
+
+	writeFakeHost := func(t *testing.T, body string) (string, string) {
+		t.Helper()
+		binDir := t.TempDir()
+		countFile := filepath.Join(binDir, "count")
+		script := filepath.Join(binDir, "codex")
+		if err := os.WriteFile(script, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return script, countFile
+	}
+
+	// 1. Transient rate-limit error on first attempt succeeds on second attempt.
+	transientScript, countFile := writeFakeHost(t, `
+count=0
+[ -f "`+filepath.ToSlash(filepath.Join(t.TempDir(), "unused"))+`" ] || true
+dir=$(dirname "$0")
+if [ -f "$dir/count" ]; then count=$(cat "$dir/count"); fi
+count=$((count + 1))
+echo "$count" > "$dir/count"
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--output-last-message" ]; then out="$2"; shift 2; continue; fi
+  shift
+done
+if [ "$count" -eq 1 ]; then
+  echo "HTTP 429 rate limit exceeded" >&2
+  exit 1
+fi
+printf '{"status":"complete","note":"ok"}' > "$out"
+echo '{"type":"thread.started","thread_id":"t-retry"}'
+echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}'
+`)
+	_ = countFile
+	a := attempt{Job: roleJob(&Runner{}, time.Now().Add(time.Minute))}
+	said, err := a.runWorkerWithRetries(t.Context(), transientScript, t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatalf("transient error did not recover on retry: %v", err)
+	}
+	if said.session != "t-retry" {
+		t.Fatalf("unexpected session after retry: %q", said.session)
+	}
+	gotCount, _ := os.ReadFile(filepath.Join(filepath.Dir(transientScript), "count"))
+	if strings.TrimSpace(string(gotCount)) != "2" {
+		t.Fatalf("want 2 attempts for transient error, got %q", strings.TrimSpace(string(gotCount)))
+	}
+
+	// 2. Authentication error is NOT retried.
+	authScript, _ := writeFakeHost(t, `
+dir=$(dirname "$0")
+count=0
+if [ -f "$dir/count" ]; then count=$(cat "$dir/count"); fi
+count=$((count + 1))
+echo "$count" > "$dir/count"
+echo "authentication failed: unauthorized" >&2
+exit 1
+`)
+	if _, err := a.runWorkerWithRetries(t.Context(), authScript, t.TempDir(), t.TempDir()); err == nil {
+		t.Fatal("auth error unexpectedly succeeded")
+	}
+	authCount, _ := os.ReadFile(filepath.Join(filepath.Dir(authScript), "count"))
+	if strings.TrimSpace(string(authCount)) != "1" {
+		t.Fatalf("auth error should not be retried, got %q attempts", strings.TrimSpace(string(authCount)))
+	}
+}

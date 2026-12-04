@@ -34,6 +34,7 @@ func workflowCommand() uxCommand {
 			uxOption("retry", "", "retry the current stage after resolving a reported problem"),
 			uxOption("release", "attempt", "reconcile an outstanding attempt with the runner operator’s release authorization"),
 			uxOption("rework-limit", "count", "maximum automatic test and code rework starts"),
+			uxOption("max-tokens", "count", "pause cleanly once cumulative agent tokens reach this cap"),
 			uxOption("json", "", "return a bounded task status"),
 		}, reviewLimitFlags()...),
 		examples: []string{`kitsu task run "Fix CSV quoting" --until verify`, "kitsu task run --resume export-quoting"}, run: runConfiguredWorkflow,
@@ -44,6 +45,7 @@ type workflowOptions struct {
 	harnessOptions
 	resume, release         string
 	reworkMax               int
+	maxTokens               int64
 	approveAssertion, local bool
 }
 
@@ -61,6 +63,7 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	f.StringVar(&o.expect, "expect", "", "")
 	f.StringVar(&o.release, "release", "", "")
 	f.IntVar(&o.reworkMax, "rework-limit", 0, "")
+	f.Int64Var(&o.maxTokens, "max-tokens", 0, "")
 	f.BoolVar(&o.retry, "retry", false, "")
 	f.BoolVar(&o.approveAssertion, "approve-assertion", false, "")
 	f.BoolVar(&o.json, "json", false, "")
@@ -79,6 +82,9 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	}
 	if o.reworkMax < 0 {
 		return o, usagef("--rework-limit must be positive")
+	}
+	if o.maxTokens < 0 {
+		return o, usagef("--max-tokens must be positive")
 	}
 	if o.resume != "" {
 		if err := o.validateResume(f, p); err != nil {
@@ -121,7 +127,7 @@ func (o workflowOptions) validateResume(f *flag.FlagSet, p parsed) error {
 	}
 	var err error
 	f.Visit(func(f *flag.Flag) {
-		if !slices.Contains([]string{"resume", "retry", "release", "rework-limit", "json", "include", "approve-assertion"}, f.Name) {
+		if !slices.Contains([]string{"resume", "retry", "release", "rework-limit", "max-tokens", "json", "include", "approve-assertion"}, f.Name) {
 			err = usagef("use task extend to change scope on a saved task")
 		}
 	})
@@ -212,6 +218,9 @@ func workflowIntake(ctx context.Context, s *session, o workflowOptions) error {
 	if o.reworkMax > 0 {
 		task.Workflow.ReworkMax = o.reworkMax
 	}
+	if o.maxTokens > 0 {
+		task.Workflow.TokenLimit = o.maxTokens
+	}
 	if err := bindWorkflowIntake(ctx, s, &task, o, roleConfig.Tests); err != nil {
 		return err
 	}
@@ -271,7 +280,7 @@ func bindWorkflowIntake(ctx context.Context, s *session, task *harness.Task, o w
 }
 
 func reconcileWorkflowOptions(ctx context.Context, s *session, l *stageLedger, task *harness.Task, o workflowOptions) error {
-	if len(o.includes) == 0 && o.release == "" && !o.retry && o.reworkMax == 0 {
+	if len(o.includes) == 0 && o.release == "" && !o.retry && o.reworkMax == 0 && o.maxTokens == 0 {
 		return nil
 	}
 	if task.CompletedDelivery() != nil {
@@ -289,6 +298,9 @@ func reconcileWorkflowOptions(ctx context.Context, s *session, l *stageLedger, t
 			return failf("rework limit cannot be less than starts already recorded")
 		}
 		w.ReworkMax = o.reworkMax
+	}
+	if o.maxTokens > 0 {
+		w.TokenLimit = o.maxTokens
 	}
 	return l.write(harnessFile(task.ID), task)
 }

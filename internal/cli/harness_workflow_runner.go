@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -33,6 +34,12 @@ func checkWorkflowAttemptPreflight(ctx context.Context, s *session, t *harness.T
 	}
 	if rework && w.Rework >= w.ReworkMax {
 		return blockedWorkflowStep(step, "Rework limit reached. Inspect the findings and explicitly extend the rework limit if needed."), true
+	}
+	if role != "" && w.TokenLimit > 0 && w.TotalTokens() >= w.TokenLimit {
+		step.view.Next = "paused"
+		step.view.Pause = &harness.Pause{Reason: "token_limit", Pending: kind}
+		step.message = fmt.Sprintf("Token limit reached (%d of %d). Raise it with kitsu task run --resume %s --max-tokens to continue.", w.TotalTokens(), w.TokenLimit, t.ID)
+		return step, true
 	}
 	if err := checkHarnessPolicy(ctx, s, t, v.Candidate.Tree); err != nil {
 		return blockedWorkflowStep(step, err.Error()), true
@@ -169,6 +176,8 @@ func launchWorkflowAttempt(ctx context.Context, s *session, o workflowOptions, s
 	var signed workflowrunner.Signed
 	var got workflowrunner.Receipt
 	var err error
+	stopHeartbeat := startLocalHeartbeat(ctx, s, o, a)
+	defer stopHeartbeat()
 	if step.job != nil {
 		runCtx, cancel := context.WithDeadline(ctx, step.deadline)
 		defer cancel()

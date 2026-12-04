@@ -345,6 +345,31 @@ func announceWorkflowStage(s *session, o workflowOptions, a *harness.WorkflowAtt
 	}
 }
 
+// startLocalHeartbeat prints a periodic progress line for long-running local
+// jobs in terminal mode so unattended runs visibly show liveness.
+func startLocalHeartbeat(ctx context.Context, s *session, o workflowOptions, a *harness.WorkflowAttempt) func() {
+	if o.json || s.workflowRunner.Offer().Profile != localrunner.Profile {
+		return func() {}
+	}
+	done := make(chan struct{})
+	started := time.Now()
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				fmt.Fprintf(s.cfg.Err, "Kitsu task %s · %s still running (%s)\n", o.id, a.Action, time.Since(started).Round(time.Second))
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
 // printWorkflowReply is the --json reply of a run. A chat reads all of it, so
 // a local run answers in one line with what the chat reports. The rest is in
 // kitsu task show ID --json.
@@ -358,11 +383,7 @@ func printWorkflowReply(s *session, o workflowOptions, reply map[string]any) err
 		}
 	}
 	if t := savedWorkflow(s, o.id); t != nil {
-		var tokens int64 // of every agent the run started: input, cached or not, and output
-		for _, a := range t.Workflow.Attempts {
-			tokens += a.Usage["input_tokens"] + a.Usage["output_tokens"]
-		}
-		reply["tokens"] = tokens
+		reply["tokens"] = t.Workflow.TotalTokens()
 	}
 	return json.NewEncoder(s.cfg.Out).Encode(reply)
 }

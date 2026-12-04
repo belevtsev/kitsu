@@ -632,6 +632,8 @@ Options:
   --release <attempt>      reconcile an outstanding attempt with the runner
                            operator’s release authorization
   --rework-limit <count>   maximum automatic test and code rework starts
+  --max-tokens <count>     pause cleanly once cumulative agent tokens reach this
+                           cap
   --json                   return a bounded task status
   --time-limit <duration>  time remaining before the task pauses
   --review-limit <count>   maximum total independent review starts, including

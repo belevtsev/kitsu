@@ -50,35 +50,9 @@ func (a attempt) work(ctx context.Context, dir, tree string, files []workflowrun
 	if strings.TrimSpace(job.Prompt) == "" || !object(job.Schema) {
 		return errors.New("the job has no assignment or no schema for its result")
 	}
-	said := &answer{}
-	args, parse, finish, err := launch(job, dir, tree, said)
+	said, err := a.runWorkerWithRetries(ctx, program, dir, tree)
 	if err != nil {
 		return err
-	}
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	events := &stream{parse: parse, cancel: cancel}
-	ended := proc.Run(runCtx, proc.Spec{Path: program, Args: args, Dir: tree, Env: workerEnvironment(),
-		Stdin: strings.NewReader(job.Prompt), Stdout: events, StderrLimit: 8 << 10, WaitDelay: drain})
-	events.consume()
-	// The supervisor's log keeps what the host said.
-	fmt.Fprintf(os.Stderr, "%s\n%s: status %d, %v\n", ended.Stderr, job.Host, ended.Code, ended.Err)
-	switch {
-	case ended.Cleanup != nil:
-		return fmt.Errorf("%w: %s: %v", errAlive, job.Host, ended.Cleanup)
-	case ctx.Err() != nil:
-		return ctx.Err()
-	case events.err != nil:
-		return fmt.Errorf("%s: %w", job.Host, events.err)
-	case ended.Code != 0:
-		return fmt.Errorf("%s ended with status %d: %s. Its output is in %s", job.Host, ended.Code,
-			diagnose(string(ended.Stderr)), filepath.Join(dir, "supervisor.log"))
-	}
-	if err := finish(); err != nil {
-		return fmt.Errorf("%s: %w", job.Host, err)
-	}
-	if !said.done || !sessionID.MatchString(said.session) || !object(said.result) || len(said.result) > answerLimit {
-		return fmt.Errorf("%s did not report one session with a completed, structured result", job.Host)
 	}
 	got.Host, got.Role, got.AgentType, got.Session = job.Host, job.Role, "kitsu-"+job.Role, said.session
 	// Claude Code names its model. Codex names none, and neither host reports
@@ -93,6 +67,77 @@ func (a attempt) work(ctx context.Context, dir, tree string, files []workflowrun
 		}
 	}
 	return err
+}
+
+// retryBackoffs controls retry delays for transient host/API failures; tests may shorten it.
+var retryBackoffs = []time.Duration{2 * time.Second, 5 * time.Second}
+
+// runWorkerWithRetries retries transient host/API failures (such as rate limits
+// or incomplete output) up to two times with short backoff so unattended runs
+// recover without human intervention.
+func (a attempt) runWorkerWithRetries(ctx context.Context, program, dir, tree string) (*answer, error) {
+	delays := make([]time.Duration, 1+len(retryBackoffs))
+	copy(delays[1:], retryBackoffs)
+	var lastErr error
+	for try, delay := range delays {
+		if try > 0 {
+			fmt.Fprintf(os.Stderr, "kitsu: retrying %s after transient failure (%v)\n", a.Job.Host, lastErr)
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+		said, err, retryable := a.runWorkerOnce(ctx, program, dir, tree)
+		if err == nil {
+			return said, nil
+		}
+		lastErr = err
+		if !retryable || ctx.Err() != nil {
+			return nil, err
+		}
+	}
+	return nil, lastErr
+}
+
+func (a attempt) runWorkerOnce(ctx context.Context, program, dir, tree string) (*answer, error, bool) {
+	job := a.Job
+	said := &answer{}
+	args, parse, finish, err := launch(job, a.Offer.Policy.Checks, dir, tree, said)
+	if err != nil {
+		return nil, err, false
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	events := &stream{parse: parse, cancel: cancel}
+	ended := proc.Run(runCtx, proc.Spec{Path: program, Args: args, Dir: tree, Env: workerEnvironment(),
+		Stdin: strings.NewReader(job.Prompt), Stdout: events, StderrLimit: 8 << 10, WaitDelay: drain})
+	events.consume()
+	fmt.Fprintf(os.Stderr, "%s\n%s: status %d, %v\n", ended.Stderr, job.Host, ended.Code, ended.Err)
+	switch {
+	case ended.Cleanup != nil:
+		return nil, fmt.Errorf("%w: %s: %v", errAlive, job.Host, ended.Cleanup), false
+	case ctx.Err() != nil:
+		return nil, ctx.Err(), false
+	case events.err != nil:
+		return nil, fmt.Errorf("%s: %w", job.Host, events.err), isTransientHostError(events.err.Error())
+	case ended.Code != 0:
+		diag := diagnose(string(ended.Stderr))
+		err := fmt.Errorf("%s ended with status %d: %s. Its output is in %s", job.Host, ended.Code, diag, filepath.Join(dir, "supervisor.log"))
+		return nil, err, isTransientHostError(diag)
+	}
+	if err := finish(); err != nil {
+		return nil, fmt.Errorf("%s: %w", job.Host, err), false
+	}
+	if !said.done || !sessionID.MatchString(said.session) || !object(said.result) || len(said.result) > answerLimit {
+		return nil, fmt.Errorf("%s did not report one session with a completed, structured result", job.Host), true
+	}
+	return said, nil, false
+}
+
+func isTransientHostError(msg string) bool {
+	return strings.Contains(msg, "a limit of the host was reached") ||
+		strings.Contains(msg, "did not complete the assignment")
 }
 
 func object(data []byte) bool {
