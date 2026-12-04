@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/belevtsev/kitsu/v3/internal/change"
+	"github.com/belevtsev/kitsu/v3/internal/skills"
+	"github.com/belevtsev/kitsu/v3/internal/verification"
 )
 
 const changeUsage = "usage: kitsu change status [<task>] [--json], or kitsu change check [<task>]"
@@ -127,9 +130,6 @@ func (s *session) changeStatus(ctx context.Context, folders []*change.Folder, na
 			return failf("%v", err)
 		}
 		reports = append(reports, report)
-		if err := applyAdviserRequirements(s.repo.Root, report, git.Committed); err != nil {
-			return failf("%v", err)
-		}
 		verification, err := observeTaskVerification(ctx, s, folder.Task)
 		if err != nil {
 			return failf("%v", err)
@@ -183,4 +183,111 @@ func orNone(id string) string {
 		return "none"
 	}
 	return id
+}
+
+func (s *session) checkChanges(tasks []string) error {
+	out := s.cfg.Out
+	if len(tasks) == 0 {
+		var err error
+		tasks, err = skills.Tasks(s.repo.Root)
+		if err != nil {
+			fmt.Fprintf(out, "%v\nbroken rules: 1; skill records could not be checked\n", err)
+			return exit(ExitNotVerified)
+		}
+		verified, err := verification.Tasks(s.repo.Root)
+		if err != nil {
+			return failf("%v", err)
+		}
+		tasks = append(tasks, verified...)
+		tasks, err = appendUsageBudgetTasks(s.repo.Root, tasks)
+		if err != nil {
+			return failf("%v", err)
+		}
+		slices.Sort(tasks)
+		tasks = slices.Compact(tasks)
+	}
+	broken := 0
+	for _, task := range tasks {
+		count, err := s.checkChange(task)
+		if err != nil {
+			return err
+		}
+		broken += count
+	}
+	switch {
+	case len(tasks) == 0:
+		fmt.Fprintf(out, "%s/ holds no change folder\n", change.Dir)
+	case broken > 0:
+		fmt.Fprintf(out, "broken rules: %d; each line above names the file, the line and the rule\n", broken)
+		return exit(ExitNotVerified)
+	}
+	return nil
+}
+
+func (s *session) checkChange(task string) (int, error) {
+	if count, err := validateUsageBudget(s, task); err != nil || count != 0 {
+		return count, err
+	}
+	verificationProblems, err := verification.ValidateRecords(s.repo.Root, task)
+	if err != nil {
+		return 0, failf("%v", err)
+	}
+	for _, problem := range verificationProblems {
+		fmt.Fprintf(s.cfg.Out, "%s verification records: %s\n", task, problem)
+	}
+	if len(verificationProblems) != 0 {
+		return len(verificationProblems), nil
+	}
+	skillProblems, err := skills.ValidateSelections(s.repo.Root, task)
+	if err != nil {
+		return 0, failf("%v", err)
+	}
+	for _, problem := range skillProblems {
+		fmt.Fprintf(s.cfg.Out, "%s skill records: %s\n", task, problem)
+	}
+	if len(skillProblems) > 0 {
+		return len(skillProblems), nil
+	}
+	folder, err := change.Read(s.repo.Root, task)
+	if errors.Is(err, change.ErrNoFolder) {
+		if err := s.checkSmallTaskExists(task); err != nil {
+			return 0, failf("%v", err)
+		}
+	} else if err != nil {
+		return 0, failf("%v", err)
+	}
+	count := 0
+	if folder != nil {
+		problems, err := change.Check(folder)
+		if err != nil {
+			return 0, failf("%v", err)
+		}
+		for _, problem := range problems {
+			fmt.Fprintln(s.cfg.Out, problem)
+		}
+		count += len(problems)
+	}
+	if count == 0 {
+		fmt.Fprintf(s.cfg.Out, "%s: the files obey their rules\n", task)
+	}
+	return count, nil
+}
+
+func (s *session) checkSmallTaskExists(task string) error {
+	hasSkills, err := skills.HasSelections(s.repo.Root, task)
+	if err != nil {
+		return err
+	}
+	hasVerification, err := hasVerificationHistory(s.repo.Root, task)
+	if err != nil {
+		return err
+	}
+	hasBudget, err := hasUsageBudget(s.repo.Root, task)
+	if err != nil {
+		return err
+	}
+	if !hasSkills && !hasVerification && !hasBudget {
+		return change.ErrNoFolder
+	}
+	return nil
 }

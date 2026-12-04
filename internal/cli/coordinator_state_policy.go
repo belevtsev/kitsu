@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/contextpack"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/skills"
@@ -27,10 +26,9 @@ type coordinatorPolicyKeys struct {
 	References   map[string][]string `json:"references"`
 }
 
-func coordinatorPolicy(ctx context.Context, s *session, task string, state contextpack.State) (coordinatorPolicyKeys, error) {
+func coordinatorPolicy(ctx context.Context, s *session, _ string, state contextpack.State) (coordinatorPolicyKeys, error) {
 	p := coordinatorPolicyKeys{Sources: state.SourcePolicy, Problems: []map[string]any{}, References: map[string][]string{
 		"roles":         {"kitsu", "role", "list", "--json"},
-		"advisers":      {"kitsu", "adviser", "list", "--task", task, "--json"},
 		"checks":        {"kitsu", "check", "list", "--json"},
 		"codex_skills":  {"kitsu", "skill", "list", "--host", "codex", "--json"},
 		"claude_skills": {"kitsu", "skill", "list", "--host", "claude", "--json"},
@@ -79,15 +77,7 @@ func coordinatorPolicy(ctx context.Context, s *session, task string, state conte
 		}
 	}
 	p.Skills = contextpack.Key(selection)
-	configured, err := advisers.Load(s.repo.Root)
-	if err != nil {
-		return p, err
-	}
-	binding, err := advisers.LoadBinding(s.repo.Root, task)
-	if err != nil && !errors.Is(err, advisers.ErrNoBinding) {
-		return p, err
-	}
-	p.Advisers = contextpack.Key([]any{configured, binding})
+	p.Advisers = contextpack.Key(nil)
 	return p, nil
 }
 

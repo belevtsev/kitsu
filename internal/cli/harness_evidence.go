@@ -499,7 +499,6 @@ func (v harnessView) brief() map[string]any {
 	if v.Feature != nil {
 		reply["feature_revision"] = v.Feature.Revision()
 	}
-	v.addBriefStoryReview(reply)
 	v.addBriefNextCommand(reply)
 	v.addBriefTicket(reply)
 	if v.ReviewPolicyError != "" {

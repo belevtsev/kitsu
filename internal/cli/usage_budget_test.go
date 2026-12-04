@@ -2,14 +2,12 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/kitsutest"
 	"github.com/belevtsev/kitsu/v3/internal/taskbudget"
 )
@@ -18,10 +16,7 @@ func TestUsageBudgetCLIRoundTripWithoutInstrumentationOrExecutions(t *testing.T)
 	r := kitsutest.NewRepo(t)
 	t.Chdir(r.Dir)
 	var out, diagnostics bytes.Buffer
-	cfg := Config{Out: &out, Err: &diagnostics, NativeExecute: func(context.Context, *advisers.NativeCall) advisers.Execution {
-		t.Fatal("budget metadata executed a model")
-		return advisers.Execution{}
-	}}
+	cfg := Config{Out: &out, Err: &diagnostics}
 	run := func(args ...string) usageBudgetView {
 		t.Helper()
 		out.Reset()

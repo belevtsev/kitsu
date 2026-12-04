@@ -45,22 +45,18 @@ func runRoles(ctx context.Context, cfg Config, args []string) error {
 		return err
 	}
 	all := roles.All(config)
-	access, err := roleAdviserAccess(ctx, *task)
-	if err != nil {
-		return failf("%v", err)
-	}
 	if config.Version == roles.WorkflowConfigVersion {
-		return printConfiguredRoles(cfg, all, config, *host, access, *asJSON)
+		return printConfiguredRoles(cfg, all, config, *host, *asJSON)
 	}
-	return printLegacyRoles(cfg, all, config, *host, access, *asJSON)
+	return printLegacyRoles(cfg, all, config, *host, *asJSON)
 }
 
-func printLegacyRoles(cfg Config, all []roles.Role, config *roles.Config, host string, access map[string][]string, asJSON bool) error {
+func printLegacyRoles(cfg Config, all []roles.Role, config *roles.Config, host string, asJSON bool) error {
 	if host != "" {
-		return printHostRoles(cfg, all, config, host, access, asJSON)
+		return printHostRoles(cfg, all, config, host, asJSON)
 	}
 	if asJSON {
-		return printRolesJSON(cfg, all, config, access)
+		return printRolesJSON(cfg, all, config)
 	}
 	var table strings.Builder
 	w := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
@@ -79,12 +75,51 @@ func printLegacyRoles(cfg Config, all []roles.Role, config *roles.Config, host s
 	writeRoleLine(cfg.Out, rows[0])
 	for i, r := range all {
 		writeRoleLine(cfg.Out, fmt.Sprintf("%s\n    %s\n    May write: %s.", rows[i+1], r.Job, r.Writes))
-		writeRoleLine(cfg.Out, fmt.Sprintf("    Advisers: %s.", adviserListText(access, r.ID)))
 		printRoleSkillLists(cfg, config, r.ID, "    Skills")
 	}
 	printRoleSkillLists(cfg, config, roles.Coordinator, "Coordinator skills")
 	fmt.Fprintf(cfg.Out, "\nTEXT is the size of the role's text in characters; the coordinator's instructions have %d.\n", roles.TextSize(roles.Coordinator))
 	fmt.Fprintf(cfg.Out, "Use `kitsu roles set <role> --host claude|codex --model <model> --reasoning <effort>`.\nOverrides and test paths live in %s.\n", roles.FileName)
+	return nil
+}
+
+func printHostRoles(cfg Config, all []roles.Role, config *roles.Config, host string, asJSON bool) error {
+	type entry struct {
+		ID        string      `json:"id"`
+		Job       string      `json:"job"`
+		Writes    string      `json:"writes"`
+		TextChars int         `json:"text_chars"`
+		Model     roles.Model `json:"model"`
+		Skills    []string    `json:"skills"`
+	}
+	if asJSON {
+		out := struct {
+			Host              string   `json:"host"`
+			Roles             []entry  `json:"roles"`
+			CoordinatorChars  int      `json:"coordinator_text_chars"`
+			CoordinatorSkills []string `json:"coordinator_skills"`
+		}{Host: host, CoordinatorChars: roles.TextSize(roles.Coordinator), CoordinatorSkills: selectedSkills(config, host, roles.Coordinator)}
+		for _, r := range all {
+			out.Roles = append(out.Roles, entry{ID: r.ID, Job: r.Job, Writes: r.Writes, TextChars: roles.TextSize(r.ID), Model: r.Models[host], Skills: selectedSkills(config, host, r.ID)})
+		}
+		return printJSON(cfg, out)
+	}
+	var table strings.Builder
+	w := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
+	fmt.Fprintf(w, "ROLE\t%s\tTEXT\n", strings.ToUpper(host))
+	for _, r := range all {
+		fmt.Fprintf(w, "%s\t%s, %s\t%d\n", r.ID, r.Models[host].Model, r.Models[host].Effort, roles.TextSize(r.ID))
+	}
+	if err := w.Flush(); err != nil {
+		return failf("%v", err)
+	}
+	rows := strings.Split(table.String(), "\n")
+	writeRoleLine(cfg.Out, rows[0])
+	for i, r := range all {
+		writeRoleLine(cfg.Out, fmt.Sprintf("%s\n    %s\n    May write: %s.", rows[i+1], r.Job, r.Writes))
+		writeRoleLine(cfg.Out, "    Skills: "+skillListText(selectedSkills(config, host, r.ID)))
+	}
+	writeRoleLine(cfg.Out, "Coordinator skills: "+skillListText(selectedSkills(config, host, roles.Coordinator)))
 	return nil
 }
 
@@ -94,23 +129,22 @@ type configuredRoleView struct {
 	Job    string `json:"job"`
 	Writes string `json:"writes"`
 	roles.Model
-	Skills   []string `json:"skills"`
-	Advisers []string `json:"advisers"`
+	Skills []string `json:"skills"`
 }
 
-func viewConfiguredRole(config *roles.Config, role roles.Role, access map[string][]string) configuredRoleView {
+func viewConfiguredRole(config *roles.Config, role roles.Role) configuredRoleView {
 	host := config.ConfiguredHost(role.ID)
 	return configuredRoleView{
 		Role: role.ID, Host: host, Job: role.Job, Writes: role.Writes, Model: role.Models[host],
-		Skills: selectedSkills(config, host, role.ID), Advisers: allowedAdviserList(access, role.ID),
+		Skills: selectedSkills(config, host, role.ID),
 	}
 }
 
-func printConfiguredRoles(cfg Config, all []roles.Role, config *roles.Config, host string, access map[string][]string, asJSON bool) error {
+func printConfiguredRoles(cfg Config, all []roles.Role, config *roles.Config, host string, asJSON bool) error {
 	rows := make([]configuredRoleView, 0, len(all))
 	for _, role := range all {
 		if host == "" || config.ConfiguredHost(role.ID) == host {
-			rows = append(rows, viewConfiguredRole(config, role, access))
+			rows = append(rows, viewConfiguredRole(config, role))
 		}
 	}
 	if asJSON {
@@ -133,7 +167,6 @@ func printConfiguredRoles(cfg Config, all []roles.Role, config *roles.Config, ho
 	for i, row := range rows {
 		writeRoleLine(cfg.Out, lines[i+1])
 		writeRoleLine(cfg.Out, "    Skills: "+skillListText(row.Skills))
-		writeRoleLine(cfg.Out, "    Advisers: "+adviserListText(access, row.Role))
 	}
 	return nil
 }
@@ -196,13 +229,12 @@ func uxUsesConfiguredRoleHost(ctx context.Context, command string, args []string
 	return err != nil || config.Version == roles.WorkflowConfigVersion
 }
 
-func printRolesJSON(cfg Config, all []roles.Role, config *roles.Config, access map[string][]string) error {
+func printRolesJSON(cfg Config, all []roles.Role, config *roles.Config) error {
 	type entry struct {
 		ID        string                 `json:"id"`
 		Job       string                 `json:"job"`
 		Writes    string                 `json:"writes"`
 		TextChars int                    `json:"text_chars"`
-		Advisers  []string               `json:"advisers"`
 		Models    map[string]roles.Model `json:"models"`
 		Skills    map[string][]string    `json:"skills"`
 	}
@@ -212,7 +244,7 @@ func printRolesJSON(cfg Config, all []roles.Role, config *roles.Config, access m
 		CoordinatorSkills map[string][]string `json:"coordinator_skills"`
 	}{CoordinatorChars: roles.TextSize(roles.Coordinator), CoordinatorSkills: roleSkills(config, roles.Coordinator)}
 	for _, r := range all {
-		out.Roles = append(out.Roles, entry{ID: r.ID, Job: r.Job, Writes: r.Writes, TextChars: roles.TextSize(r.ID), Models: r.Models, Advisers: allowedAdviserList(access, r.ID), Skills: roleSkills(config, r.ID)})
+		out.Roles = append(out.Roles, entry{ID: r.ID, Job: r.Job, Writes: r.Writes, TextChars: roles.TextSize(r.ID), Models: r.Models, Skills: roleSkills(config, r.ID)})
 	}
 	data, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
@@ -342,4 +374,35 @@ func (s *session) checkFinalization(ctx context.Context, changes []gitx.Change, 
 		return nil, err
 	}
 	return roles.CheckFinalization(changes, task, entries)
+}
+
+func alignedHelp(rows ...[2]string) string {
+	width := 0
+	for _, row := range rows {
+		width = max(width, len(row[0]))
+	}
+	var b strings.Builder
+	b.WriteByte('\n')
+	for _, row := range rows {
+		fmt.Fprintf(&b, "  %-*s  %s\n", width, row[0], row[1])
+	}
+	return b.String()
+}
+
+func roleTableHelp() string {
+	return alignedHelp(
+		[2]string{"--host claude|codex", "select a host; required with set and reset"},
+		[2]string{"--json", "print the roles as one JSON object"},
+		[2]string{"set <role>", "save model, reasoning, and/or skill overrides in kitsu-roles.toml"},
+		[2]string{"--model <model>", "with set: change only this role's model for the selected host"},
+		[2]string{"--reasoning <effort>", "with set: change reasoning effort; omit either option to keep its current setting"},
+		[2]string{"--skills <references>", "with set: comma-separated skill IDs or unique names; an empty value clears selections"},
+		[2]string{"--root <directory>", "with set and --skills: add an explicit skill root; repeat for more roots"},
+		[2]string{"--global", "save or reset personal skills in the user config directory's kitsu/roles.toml; skills only"},
+		[2]string{"reset <role>", "remove role overrides in the selected scope; repository skills then inherit personal choices"},
+		[2]string{"--task <task>", "with check: set the task write scope"},
+		[2]string{"check <role> --from <tree>", "exit 5 when writes since this tree exceed the role's scope"},
+		[2]string{"--finalize", "with spec-writer and --task: allow current specs for capabilities in --from"},
+		[2]string{"text <role>", "print one role's instructions, or coordinator"},
+	)
 }

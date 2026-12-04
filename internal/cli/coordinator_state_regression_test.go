@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/evidence"
 	"github.com/belevtsev/kitsu/v3/internal/fslock"
 	"github.com/belevtsev/kitsu/v3/internal/store"
@@ -101,28 +100,6 @@ func TestCoordinatorSnapshotFailedExpiredAndDamagedChecks(t *testing.T) {
 				t.Fatal("damaged evidence warning omitted", damaged)
 			}
 		})
-	}
-}
-
-func TestCoordinatorSnapshotSmallAdviserCheckpointsStayMissingOffline(t *testing.T) {
-	t.Parallel()
-	r := compactChecksFixture(t, "pass")
-	// A deliberately unavailable command must never be launched by a view.
-	config := &advisers.Config{
-		Advisers:    map[string]advisers.Definition{"local": {Model: "offline-only", Command: []string{"nonexistent-private-provider", "{model}"}, Timeout: time.Minute}},
-		Access:      map[string][]string{"coordinator": {"local"}},
-		Checkpoints: []advisers.Checkpoint{{ID: "review-advice", Stage: "review", Role: "coordinator", Advisers: []string{"local"}}},
-	}
-	if _, err := advisers.Bind(r.Dir, "fix-login", "small", config, false); err != nil {
-		t.Fatal(err)
-	}
-	view := coordinatorJSON(t, r, "fix-login", "--compact")
-	if !strings.Contains(stringMustJSON(coordinatorSection(t, view, "prerequisites")), "adviser_checkpoints") || !strings.Contains(stringMustJSON(view), "review-advice") || strings.Contains(stringMustJSON(view), "nonexistent-private-provider") {
-		t.Fatal("checkpoint missing or private command leaked", view)
-	}
-	answers, err := advisers.ReadConsultations(r.Dir, "fix-login")
-	if err != nil || len(answers) != 0 {
-		t.Fatal("view created a consultation", answers, err)
 	}
 }
 

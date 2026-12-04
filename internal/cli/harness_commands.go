@@ -351,15 +351,9 @@ func saveHarnessAction(ctx context.Context, s *session, l *stageLedger, task *ha
 	if verb == "commit" && task.Bug != nil && task.Bug.Source.Check != nil {
 		return finishCIRepair(ctx, s, l, task, o, view, full)
 	}
-	newFeatureIntake := o.feature != nil && o.action == "intake" && task.Latest("intake") == nil
 	actionErr := applyHarness(ctx, s, l, task, o, verb, view)
 	if actionErr != nil && !errors.Is(actionErr, errPublicationUnconfirmed) {
 		return actionErr
-	}
-	if newFeatureIntake {
-		if call := prepareStoryIntake(ctx, s, task, view.Candidate); call != nil {
-			return completeStoryIntake(ctx, s, l, task, o, call)
-		}
 	}
 	view, err := observeSavedHarness(ctx, s, l, task, full)
 	if err != nil {

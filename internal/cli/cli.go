@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/workflowrunner"
 )
 
@@ -15,7 +14,6 @@ import (
 type Config struct {
 	workflowRunner func(context.Context, string) (workflowrunner.Runner, error)
 	Editor         func(context.Context, *UXEditor) error
-	NativeExecute  func(context.Context, *advisers.NativeCall) advisers.Execution
 	Version        string
 	Revision       string
 	BuiltAt        string
@@ -36,9 +34,7 @@ type command struct {
 // commands lists every command in the order the help prints them.
 func commands() []command {
 	return []command{
-		{"advisers", "providers [--json] | list [--role <role>] [--task <task>] [--json] | bind | resolve | status | check", "Configure optional, experimental advisers; none are enabled by default", adviserHelp(), runAdvisers},
-		{"consult", "--task <task> --role <role> --stage <stage> --adviser <name> --request <file|-> [--checkpoint <id>] [--json]", "Ask an explicitly enabled experimental adviser and record the exchange", consultHelp(), runConsult},
-		{"roles", "[--host claude|codex] [--task <task>] [--json] | set <role> --host claude|codex [--model <model>] [--reasoning <effort>] [--skills <references>] [--global] [--root <directory>] [--json] | reset <role> --host claude|codex [--global] [--json] | check <role> --from <tree> [--task <task>] [--finalize] | text <role>", "Print or configure role models, reasoning and skills, list advisers, check writes, or print instructions", roleTableHelp(), runRoles},
+		{"roles", "[--host claude|codex] [--task <task>] [--json] | set <role> --host claude|codex [--model <model>] [--reasoning <effort>] [--skills <references>] [--global] [--root <directory>] [--json] | reset <role> --host claude|codex [--global] [--json] | check <role> --from <tree> [--task <task>] [--finalize] | text <role>", "Print or configure role models, reasoning and skills, check writes, or print instructions", roleTableHelp(), runRoles},
 		{"skills", "list --host claude|codex [--root <directory>] [--json] | resolve <role> --host claude|codex [--task <task>] [--workflow full|small] [--root <directory>] [--json]", "List existing host skills or resolve a role's selection without executing skills", skillsHelp(), runSkills},
 		{"change", "status [<task>] [--json] | check [<task>]", "Print the stage of a task's change folder, or check the rules its files must obey", "\n  status [<task>]  print the stage of one task, or of every task\n  --json           with status: print one JSON object instead of text\n  check [<task>]   exit 5 when the files of one task, or of any task, break a rule\n", runChange},
 		{"tokens", "[--task <task>] [--json] | record [--host claude|codex]", "Report the tokens a task used and the share the workflow itself took, or record them from a host's notice", "\n  --task <task>               print the roles and the stages of one task\n  --json                      print one JSON object instead of text\n  record --host claude|codex  record the tokens from the host's notice on standard input; without --host, claude\n", runTokens},

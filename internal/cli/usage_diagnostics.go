@@ -9,7 +9,6 @@ import (
 	"github.com/belevtsev/kitsu/v3/internal/insights"
 	"github.com/belevtsev/kitsu/v3/internal/store"
 	"github.com/belevtsev/kitsu/v3/internal/taskbudget"
-	"github.com/belevtsev/kitsu/v3/internal/tokens"
 	"github.com/belevtsev/kitsu/v3/internal/verification"
 )
 
@@ -74,7 +73,6 @@ type usageInsightExtras struct {
 	Notes       *insights.Notes      `json:"notes,omitempty"`
 	Recurrences insights.Recurrences `json:"recurrences"`
 	Budget      *usageBudgetView     `json:"budget,omitempty"`
-	Advisers    *adviserTokenUsage   `json:"advisers,omitempty"`
 }
 
 func buildUsageInsightExtras(s *session, input insights.DiagnosticInput, report insights.Diagnostics) (usageInsightExtras, error) {
@@ -89,22 +87,13 @@ func buildUsageInsightExtras(s *session, input insights.DiagnosticInput, report 
 		extra.Notes = &notes
 	}
 	extra.Recurrences = insights.RepeatedFailures(diagnosticRunRecords(input), notes, 20)
-	items, err := loadAdviserTokenActivity(s.repo.Root)
-	if err != nil {
-		return extra, err
-	}
-	activity := attachAdviserTokenActivity(&tokens.Report{}, items)
-	extra.Advisers = activity.all
-	if input.Task != "" {
-		extra.Advisers = activity.byTask[input.Task]
-	}
 	if input.Task != "" && s.repo.Root != "" {
 		record, err := taskbudget.Load(s.repo.Root, input.Task)
 		if err != nil {
 			return extra, err
 		}
 		if record != nil {
-			actuals := usageActualFromDiagnostics(report, input.Task, extra.Advisers)
+			actuals := usageActualFromDiagnostics(report, input.Task)
 			extra.Budget = &usageBudgetView{Task: input.Task, Configuration: record, Comparison: map[string]taskbudget.Comparison{}, Notice: usageBudgetNotice}
 			for _, unit := range []string{taskbudget.Tokens, taskbudget.Seconds} {
 				extra.Budget.Comparison[unit] = taskbudget.Compare(record.Entries[unit], actuals[unit])
@@ -148,7 +137,6 @@ func printUsageInsightExtras(cfg Config, extra usageInsightExtras) {
 		}
 		fmt.Fprintln(cfg.Out, usageBudgetNotice)
 	}
-	printAdviserTokenUsage(cfg.Out, extra.Advisers)
 }
 
 func collectUsageDiagnostics(ctx context.Context, s *session, task string) (insights.Diagnostics, error) {

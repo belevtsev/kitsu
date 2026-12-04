@@ -10,9 +10,9 @@ func uxCommands() []uxCommand {
 	json := uxOption("json", "", "print machine-readable JSON without prompts or styling")
 	global := uxOption("global", "", "edit personal settings instead of repository settings; role settings permit skills only")
 	root := uxOption("root", "directory", "include an original skill directory or collection; repeatable")
-	task := uxOption("task", "task", "task whose saved records or adviser access to use")
+	task := uxOption("task", "task", "task whose saved records to use")
 	workflow := uxOption("workflow", "full|small", "select full or small task history", "full", "small")
-	role := uxOption("role", "role", "role requesting advice or receiving skill selections")
+	role := uxOption("role", "role", "role receiving skill selections")
 	accessible := uxOption("accessible", "", "use descriptive accessible prompts instead of the full-screen form")
 	list := []uxCommand{
 		{path: "agent setup", summary: "Install the verified Kitsu plugin from a local release bundle", flags: []uxFlag{host, uxOption("archive-dir", "directory", "required directory containing kitsu-plugin.zip and SHA256SUMS"), uxOption("no-team", "", "leave out, or remove, the role plugin kitsu-team")}, examples: []string{"kitsu agent setup --host codex --archive-dir /path/to/kitsu-archives"}, run: runUXAgentSetup, host: true, requiredHost: true},
@@ -22,7 +22,7 @@ func uxCommands() []uxCommand {
 		{path: "task show", args: "<task>", summary: "Show task records, or an explicit bounded coordinator snapshot/delta", flags: []uxFlag{json, uxOption("review-ticket", "id", "read the reserved candidate, findings and work notes for the independent reviewer as JSON"), uxOption("review-brief", "", "read the shorter handoff for the reserved reviewer"), uxOption("compact", "", "return a full coordinator snapshot with references; always JSON"), uxOption("since", "snapshot-id", "return only sections changed since a retained snapshot; implies --compact"), uxOption("max-bytes", "bytes", "compact response byte limit; default 16384, range 512 to 1048576")}, run: runUXTaskShow},
 		{path: "task check", args: "[<task>]", summary: "Check saved task records offline", run: uxLegacy("change", "check")},
 		{path: "task verify", args: "<task>", summary: "Run prioritized regressions, record historical evidence, then finish required checks", flags: []uxFlag{uxOption("from", "rev", "starting revision; required initially, then reuse the pinned base"), workflow, json, uxOption("compact", "", "return an explicit bounded JSON report with retained log references"), uxOption("max-bytes", "bytes", "compact response limit; default 16384, range 512 to 1048576")}, examples: []string{"kitsu task verify fix-login --from HEAD", "kitsu task verify fix-login --compact"}, run: runTaskVerify},
-		{path: "role list", summary: "List role models, reasoning, skills and adviser access", flags: []uxFlag{host, task, json}, run: uxLegacy("roles"), host: true},
+		{path: "role list", summary: "List role models, reasoning and skills", flags: []uxFlag{host, task, json}, run: uxLegacy("roles"), host: true},
 		{path: "role show", args: "<role>", summary: "Show one role's effective settings and write limits", flags: []uxFlag{host, task, json}, run: runUXRoleShow, host: true},
 		{path: "role init", summary: "Create repository role assignments from your installed host or --host", flags: []uxFlag{host, json}, run: runRoleInit, guard: "policy"},
 		{path: "role set", args: "<role>", summary: "Change only the supplied role settings", flags: []uxFlag{host, uxOption("model", "model", "set the exact host model id; availability depends on your account"), uxOption("reasoning", "effort", "set reasoning effort; omitted fields stay unchanged"), uxOption("skills", "references", "replace skill selections; an empty value suppresses inheritance"), root, global, json}, run: uxLegacy("roles", "set"), host: true, requiredHost: true, guard: "policy"},
@@ -33,14 +33,6 @@ func uxCommands() []uxCommand {
 		{path: "skill list", summary: "Discover original host skills without executing them", flags: []uxFlag{host, root, json}, run: uxLegacy("skills", "list"), host: true, requiredHost: true},
 		{path: "skill show", args: "<skill>", summary: "Inspect skill metadata, including unavailable sources", flags: []uxFlag{host, root, json}, run: runUXSkillShow, host: true, requiredHost: true},
 		{path: "skill resolve", args: "<role>", summary: "Resolve a role's current original sources; loading remains unverified", flags: []uxFlag{host, root, task, workflow, json}, run: uxLegacy("skills", "resolve"), host: true, requiredHost: true},
-		{path: "adviser list", summary: "List configured experimental advisers or a task's saved binding", flags: []uxFlag{role, task, json}, run: uxLegacy("advisers", "list")},
-		{path: "adviser show", args: "<adviser>", summary: "Inspect one configured or task-bound experimental adviser", flags: []uxFlag{task, json}, run: runUXAdviserShow},
-		{path: "adviser story-review enable", args: "--adviser NAME", summary: "Approve automatic Jev review for new feature stories in this checkout", flags: []uxFlag{uxOption("adviser", "name", "configured TypeSafe Jev adviser")}, run: runStoryReviewSetting(true)},
-		{path: "adviser story-review disable", summary: "Disable automatic feature story review in this checkout", run: runStoryReviewSetting(false)},
-		{path: "adviser providers", summary: "List experimental provider capabilities and required credential variables offline", flags: []uxFlag{json}, run: uxLegacy("advisers", "providers")},
-		{path: "adviser bind", args: "<task> --workflow <workflow>", summary: "Save the explicitly enabled adviser policy for a task", flags: []uxFlag{workflow, uxOption("refresh", "", "explicitly adopt policy changes or promote a small history"), json}, run: runUXAdviserBind},
-		{path: "adviser ask", args: "<adviser> --task <task> --role <role> --stage <stage> --request <file>", summary: "Consult an explicitly enabled experimental adviser and record its answer", flags: []uxFlag{task, role, uxOption("stage", "stage", "required workflow stage of this request", "lookup", "spec", "design", "tests", "code", "review", "commit"), uxOption("request", "file|-", "required version 1 or 2 request JSON; use - for standard input"), uxOption("checkpoint", "id", "required checkpoint this request addresses"), json}, run: runUXAdviserAsk},
-		{path: "adviser resolve", args: "<id> --task <task> --disposition <disposition> --reason <text>", summary: "Legacy disposition spelling; prefer adviser accept, reject or defer", flags: []uxFlag{task, uxOption("disposition", "accept|reject|defer", "required disposition", "accept", "reject", "defer"), uxOption("reason", "text", "required reason"), uxOption("choice", "id", "selected choice from a decision request"), json}, run: uxLegacy("advisers", "resolve"), hidden: true},
 		{path: "check list", summary: "List this repository's declared checks", flags: []uxFlag{json}, run: runUXCheckList},
 		{path: "check trust", args: "[--verify-order before-review|review-first] [--ci ID -- PROGRAM ARGS...]", summary: "Approve checks, verification order, or a private local CI reproduction", flags: []uxFlag{uxOption("ci", "id", "approve a named local reproduction command"), uxOption("verify-order", "order", "approve or revoke early verification in this checkout", beforeReview, reviewFirst)}, run: runUXCheckTrust},
 		{
@@ -87,7 +79,7 @@ func uxCommands() []uxCommand {
 
 func uxExtraCommands(list []uxCommand, common []uxFlag) []uxCommand {
 	host, json, global, root := common[0], common[1], common[2], common[3]
-	task, role, accessible := common[4], common[5], common[6]
+	role, accessible := common[5], common[6]
 	for _, action := range []string{"attach", "detach", "clear", "reset"} {
 		args, summary := "<skill>", "Add a skill without replacing existing selections"
 		switch action {
@@ -101,16 +93,6 @@ func uxExtraCommands(list []uxCommand, common []uxFlag) []uxCommand {
 		list = append(list, uxCommand{path: "skill " + action, args: args + " --role <role>", summary: summary, flags: []uxFlag{host, role, root, global, json}, run: func(ctx context.Context, cfg Config, args []string) error {
 			return runUXSkillEdit(ctx, cfg, action, args)
 		}, host: true, requiredHost: true, guard: "policy"})
-	}
-	for _, action := range []string{"status", "check"} {
-		list = append(list, uxCommand{path: "adviser " + action, args: "<task>", summary: "Inspect " + action + " readiness of saved experimental adviser checkpoints", flags: []uxFlag{uxOption("checkpoint", "id", "consider only this checkpoint"), json}, run: func(ctx context.Context, cfg Config, args []string) error {
-			return runUXAdviserTask(ctx, cfg, action, args)
-		}})
-	}
-	for _, action := range []string{"accept", "reject", "defer"} {
-		list = append(list, uxCommand{path: "adviser " + action, args: "<id> --task <task> --reason <text>", summary: "Record an explicit " + action + " disposition without replacing reviews or approvals", flags: []uxFlag{task, uxOption("reason", "text", "required explanation; keep the original answer"), uxOption("choice", "id", "selected choice from a decision request"), json}, run: func(ctx context.Context, cfg Config, args []string) error {
-			return runUXAdviserDisposition(ctx, cfg, action, args)
-		}})
 	}
 	for _, action := range []string{"show", "get", "set", "reset", "edit"} {
 		args := map[string]string{"get": "<key>", "set": "<key> <value>", "reset": "<key>"}[action]
@@ -166,14 +148,6 @@ func uxExampleArgs(c uxCommand) string {
 		return " host codex --global"
 	case "config get", "config reset":
 		return " host"
-	case "adviser ask":
-		return " design --task add-login --role architect --stage design --request request.json"
-	case "adviser bind":
-		return " add-login --workflow full"
-	case "adviser accept", "adviser reject", "adviser defer":
-		return " <consultation-id> --task add-login --reason 'Reviewed the answer'"
-	case "adviser resolve":
-		return " <consultation-id> --task add-login --disposition accept --reason 'Reviewed the answer'"
 	case "usage record":
 		return " --host codex < notice.json"
 	}
@@ -184,8 +158,6 @@ func uxExampleArgs(c uxCommand) string {
 		args = " project-review"
 	} else if strings.Contains(c.args, "<task>") {
 		args = " add-login"
-	} else if strings.Contains(c.args, "<adviser>") {
-		args = " design"
 	}
 	if strings.Contains(c.args, "--role") {
 		args += " --role developer"

@@ -94,7 +94,7 @@ func TestUXCompletionPowerShellPreservesUnicodeAndQuotedValues(t *testing.T) {
 		t.Fatal(generated.Output())
 	}
 	repo.Write("completion.ps1", generated.Stdout)
-	line := "kitsu adviser ask --request 'привіт "
+	line := "kitsu context collect --request 'привіт "
 	expected := "'" + file + "'"
 	script := ". " + uxPowerShellTestQuote(repo.Path("completion.ps1")) + "; $before = [Console]::OutputEncoding; try { [Console]::OutputEncoding = [Text.Encoding]::ASCII; $line = " + uxPowerShellTestQuote(line) + "; $values = (TabExpansion2 $line $line.Length).CompletionMatches.CompletionText; if ($values -notcontains " + uxPowerShellTestQuote(expected) + ") { throw 'Unicode or quoted completion was corrupted' }; if ([Console]::OutputEncoding.CodePage -ne [Text.Encoding]::ASCII.CodePage) { throw 'Completion changed console encoding' }; 'unicode-ok' } finally { [Console]::OutputEncoding = $before }"
 	completed := repo.Run("", "pwsh", "-NoProfile", "-NonInteractive", "-Command", script)
@@ -115,7 +115,7 @@ func TestUXCompletionFishPreservesQuotedMetacharacters(t *testing.T) {
 		t.Fatal(generated.Output())
 	}
 	repo.Write("completion.fish", generated.Stdout)
-	line := "kitsu adviser ask --request 'space "
+	line := "kitsu context collect --request 'space "
 	script := "source " + uxShellTestQuote(repo.Path("completion.fish")) + "\nset -l values (complete -C " + uxShellTestQuote(line) + " | string split -f 1 \\t | string unescape)\ncontains -- " + uxShellTestQuote(file) + " $values; or exit 1\nprintf 'literal-ok\\n'\n"
 	completed := repo.Run("", "fish", "-c", script)
 	if completed.Code != 0 || !strings.Contains(completed.Stdout, "literal-ok") || repo.Exists("completion-executed") {
@@ -135,8 +135,8 @@ func TestUXCompletionBashPreservesQuotedMetacharacters(t *testing.T) {
 		t.Fatal(result.Output())
 	}
 	repo.Write("completion.bash", result.Stdout)
-	line := "kitsu adviser ask --request 'space "
-	script := ". " + uxShellTestQuote(repo.Path("completion.bash")) + "\nCOMP_LINE=" + uxShellTestQuote(line) + "\nCOMP_POINT=${#COMP_LINE}\nCOMP_WORDS=(kitsu adviser ask --request 'space ')\nCOMP_CWORD=4\n_kitsu_completion\nprintf '%s\\n' \"${COMPREPLY[@]}\"\n"
+	line := "kitsu context collect --request 'space "
+	script := ". " + uxShellTestQuote(repo.Path("completion.bash")) + "\nCOMP_LINE=" + uxShellTestQuote(line) + "\nCOMP_POINT=${#COMP_LINE}\nCOMP_WORDS=(kitsu context collect --request 'space ')\nCOMP_CWORD=4\n_kitsu_completion\nprintf '%s\\n' \"${COMPREPLY[@]}\"\n"
 	completed := repo.Run("", "bash", "-c", script)
 	if completed.Code != 0 || strings.TrimSpace(completed.Stdout) != file || repo.Exists("completion-executed") {
 		t.Fatalf("Bash changed or executed literal candidate: %s", completed.Output())

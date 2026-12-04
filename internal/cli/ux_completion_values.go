@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/skills"
@@ -43,8 +42,6 @@ func uxCompleteValue(ctx context.Context, state uxCompleteState, flag uxFlag, pr
 			values[i].Value = head + values[i].Value
 		}
 		return values
-	case "checkpoint":
-		return uxCompletionCheckpoints(ctx, state)
 	case "root", "archive-dir":
 		return uxCompletionPaths(prefix, true)
 	case "request", "assignment", "paths", "when", "file", "path", "output":
@@ -74,8 +71,6 @@ func uxCompleteOperand(ctx context.Context, state uxCompleteState) []uxSuggestio
 		return uxCompletionTasks(ctx)
 	case "skill", "reference", "references":
 		return uxCompletionSkills(ctx, state)
-	case "adviser":
-		return uxCompletionAdvisers(ctx, state)
 	case "key":
 		return []uxSuggestion{{"host", "Default CLI agent host"}}
 	case "value":
@@ -85,9 +80,6 @@ func uxCompleteOperand(ctx context.Context, state uxCompleteState) []uxSuggestio
 	case "id":
 		if state.command.path == "check run" {
 			return uxCompletionChecks(ctx)
-		}
-		if strings.HasPrefix(state.command.path, "adviser ") {
-			return uxCompletionConsultations(ctx, state)
 		}
 	case "file", "path", "directory", "program", "argument":
 		return uxCompletionPaths(state.current, kind == "directory")
@@ -159,13 +151,6 @@ func uxCompletionRole(state uxCompleteState) string {
 	return uxCompletionPositional(state, "role")
 }
 
-func uxCompletionTask(state uxCompleteState) string {
-	if values := state.values["task"]; len(values) > 0 {
-		return values[len(values)-1]
-	}
-	return uxCompletionPositional(state, "task")
-}
-
 func uxCompletionPositional(state uxCompleteState, name string) string {
 	for i, kind := range uxCompletionOperands(state.command) {
 		if kind == name && i < len(state.pos) {
@@ -190,16 +175,6 @@ func uxCompletionModels(ctx context.Context, state uxCompleteState) []uxSuggesti
 	for _, candidateHost := range roles.Hosts {
 		if host == "" || host == candidateHost {
 			result = append(result, uxSuggestionValues(uxModelSuggestions(configured, candidateHost, false), candidateHost+" role model")...)
-		}
-	}
-	if strings.HasPrefix(state.command.path, "adviser ") {
-		for _, preset := range advisers.Providers() {
-			result = append(result, uxSuggestion{preset.Model, preset.ID + " provider model"})
-		}
-		if config, err := advisers.Load(root); err == nil {
-			for name, definition := range config.Advisers {
-				result = append(result, uxSuggestion{definition.Model, name + " configured adviser model"})
-			}
 		}
 	}
 	return result
@@ -271,55 +246,6 @@ func uxCompletionTasks(ctx context.Context) []uxSuggestion {
 		}
 	}
 	return uxSuggestionValues(tasks, "Saved task")
-}
-
-func uxCompletionAdvisers(ctx context.Context, state uxCompleteState) []uxSuggestion {
-	root, result := uxCompletionRoot(ctx), []uxSuggestion{}
-	if config, err := advisers.Load(root); err == nil {
-		for name, definition := range config.Advisers {
-			result = append(result, uxSuggestion{name, definition.Model})
-		}
-	}
-	if task := uxCompletionTask(state); root != "" && taskName.MatchString(task) {
-		if binding, err := advisers.LoadBinding(root, task); err == nil {
-			for name, identity := range binding.Advisers {
-				result = append(result, uxSuggestion{name, identity.Model})
-			}
-		}
-	}
-	return result
-}
-
-func uxCompletionCheckpoints(ctx context.Context, state uxCompleteState) []uxSuggestion {
-	root, result := uxCompletionRoot(ctx), []uxSuggestion{}
-	if task := uxCompletionTask(state); root != "" && taskName.MatchString(task) {
-		if binding, err := advisers.LoadBinding(root, task); err == nil {
-			for _, checkpoint := range binding.Checkpoints {
-				result = append(result, uxSuggestion{checkpoint.ID, checkpoint.Stage + " checkpoint"})
-			}
-			return result
-		}
-	}
-	if config, err := advisers.Load(root); err == nil {
-		for _, checkpoint := range config.Checkpoints {
-			result = append(result, uxSuggestion{checkpoint.ID, checkpoint.Stage + " checkpoint"})
-		}
-	}
-	return result
-}
-
-func uxCompletionConsultations(ctx context.Context, state uxCompleteState) []uxSuggestion {
-	root, task := uxCompletionRoot(ctx), uxCompletionTask(state)
-	if root == "" || !taskName.MatchString(task) {
-		return nil
-	}
-	result := []uxSuggestion{}
-	if consultations, err := advisers.ReadConsultations(root, task); err == nil {
-		for _, consultation := range consultations {
-			result = append(result, uxSuggestion{consultation.ID, consultation.Adviser + " consultation"})
-		}
-	}
-	return result
 }
 
 func uxCompletionChecks(ctx context.Context) []uxSuggestion {

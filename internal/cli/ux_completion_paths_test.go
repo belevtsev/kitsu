@@ -23,7 +23,7 @@ func TestUXCompletionHomePaths(t *testing.T) {
 	}{
 		{
 			name:  "home files and directories",
-			words: []string{"adviser", "ask", "--request", "~/"},
+			words: []string{"context", "collect", "--request", "~/"},
 			want:  []string{nested, "~/root file.json", sibling},
 		},
 		{
@@ -33,7 +33,7 @@ func TestUXCompletionHomePaths(t *testing.T) {
 		},
 		{
 			name:  "nested files and directories",
-			words: []string{"adviser", "ask", "--request", "~/nested/"},
+			words: []string{"context", "collect", "--request", "~/nested/"},
 			want:  []string{childDirectory, "~/nested/child file.json"},
 		},
 		{
@@ -43,12 +43,12 @@ func TestUXCompletionHomePaths(t *testing.T) {
 		},
 		{
 			name:  "home prefix",
-			words: []string{"adviser", "ask", "--request", "~/roo"},
+			words: []string{"context", "collect", "--request", "~/roo"},
 			want:  []string{"~/root file.json"},
 		},
 		{
 			name:  "nested file prefix",
-			words: []string{"adviser", "ask", "--request", "~/nested/child f"},
+			words: []string{"context", "collect", "--request", "~/nested/child f"},
 			want:  []string{"~/nested/child file.json"},
 		},
 		{
@@ -58,7 +58,7 @@ func TestUXCompletionHomePaths(t *testing.T) {
 		},
 		{
 			name:  "native directory continuation",
-			words: []string{"adviser", "ask", "--request", nested},
+			words: []string{"context", "collect", "--request", nested},
 			want:  []string{nested + "child directory" + separator, nested + "child file.json"},
 		},
 	}

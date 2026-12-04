@@ -60,13 +60,9 @@ func runUXRoleShow(ctx context.Context, cfg Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	access, err := roleAdviserAccess(ctx, options.task)
-	if err != nil {
-		return failf("%v", err)
-	}
 	id := p.pos[0]
 	if config.Version == roles.WorkflowConfigVersion && id != roles.Coordinator {
-		return printConfiguredRole(cfg, config, id, options, access)
+		return printConfiguredRole(cfg, config, id, options)
 	}
 	selected := roles.Role{ID: id, Job: "Coordinates roles and records", Writes: "workflow coordination records", Models: map[string]roles.Model{}}
 	for _, host := range roles.Hosts {
@@ -87,13 +83,12 @@ func runUXRoleShow(ctx context.Context, cfg Config, args []string) error {
 			boundSkills = map[string][]string{options.host: boundSkills[options.host]}
 		}
 		return printJSON(cfg, struct {
-			Role     string                 `json:"role"`
-			Job      string                 `json:"job"`
-			Writes   string                 `json:"writes"`
-			Models   map[string]roles.Model `json:"models"`
-			Skills   map[string][]string    `json:"skills"`
-			Advisers []string               `json:"advisers"`
-		}{id, selected.Job, selected.Writes, models, boundSkills, allowedAdviserList(access, id)})
+			Role   string                 `json:"role"`
+			Job    string                 `json:"job"`
+			Writes string                 `json:"writes"`
+			Models map[string]roles.Model `json:"models"`
+			Skills map[string][]string    `json:"skills"`
+		}{id, selected.Job, selected.Writes, models, boundSkills})
 	}
 	fmt.Fprintf(cfg.Out, "%s: %s\nMay change: %s\n", id, selected.Job, selected.Writes)
 	for _, host := range roles.Hosts {
@@ -104,11 +99,10 @@ func runUXRoleShow(ctx context.Context, cfg Config, args []string) error {
 		writeRoleLine(cfg.Out, fmt.Sprintf("%s: %s, reasoning %s", host, model.Model, model.Effort))
 		writeRoleLine(cfg.Out, "  Skills: "+skillListText(selectedSkills(config, host, id)))
 	}
-	writeRoleLine(cfg.Out, "Advisers: "+adviserListText(access, id))
 	return nil
 }
 
-func printConfiguredRole(cfg Config, config *roles.Config, id string, options uxViewArgs, access map[string][]string) error {
+func printConfiguredRole(cfg Config, config *roles.Config, id string, options uxViewArgs) error {
 	if _, err := config.SpecialistHost(options.host, id); err != nil {
 		return usagef("%v", err)
 	}
@@ -116,14 +110,13 @@ func printConfiguredRole(cfg Config, config *roles.Config, id string, options ux
 		if role.ID != id {
 			continue
 		}
-		view := viewConfiguredRole(config, role, access)
+		view := viewConfiguredRole(config, role)
 		if options.json {
 			return printJSON(cfg, view)
 		}
 		fmt.Fprintf(cfg.Out, "%s: %s\nMay change: %s\n", id, view.Job, view.Writes)
 		writeRoleLine(cfg.Out, fmt.Sprintf("%s: %s, reasoning %s", view.Host, view.Model.Model, roleEffortText(view.Effort)))
 		writeRoleLine(cfg.Out, "  Skills: "+skillListText(view.Skills))
-		writeRoleLine(cfg.Out, "Advisers: "+adviserListText(access, id))
 		return nil
 	}
 	return failf("role %q is unavailable", id)
@@ -432,11 +425,7 @@ func uxTaskReport(s *session, folder *change.Folder, gitOf func(*change.Folder) 
 	if err != nil {
 		return nil, err
 	}
-	report, err := change.Status(folder, state)
-	if err == nil {
-		err = applyAdviserRequirements(s.repo.Root, report, state.Committed)
-	}
-	return report, err
+	return change.Status(folder, state)
 }
 
 func runUXTaskList(ctx context.Context, cfg Config, args []string) error {

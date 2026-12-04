@@ -914,11 +914,11 @@ Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
 ```text
 usage: kitsu role list [options]
 
-List role models, reasoning, skills and adviser access.
+List role models, reasoning and skills.
 
 Options:
   --host <codex|claude>    override the saved CLI host preference
-  --task <task>            task whose saved records or adviser access to use
+  --task <task>            task whose saved records to use
   --json                   print machine-readable JSON without prompts or
                            styling
   --help, -h               show this command's help without executing it
@@ -949,7 +949,7 @@ Arguments:
 
 Options:
   --host <codex|claude>    override the saved CLI host preference
-  --task <task>            task whose saved records or adviser access to use
+  --task <task>            task whose saved records to use
   --json                   print machine-readable JSON without prompts or
                            styling
   --help, -h               show this command's help without executing it
@@ -1110,7 +1110,7 @@ Arguments:
 
 Options:
   --from <tree>            required starting Git tree
-  --task <task>            task whose saved records or adviser access to use
+  --task <task>            task whose saved records to use
   --finalize               permit spec-writer finalization for the named task
   --help, -h               show this command's help without executing it
 
@@ -1226,7 +1226,7 @@ Options:
   --host <codex|claude>    override the saved CLI host preference
   --root <directory>       include an original skill directory or collection;
                            repeatable
-  --task <task>            task whose saved records or adviser access to use
+  --task <task>            task whose saved records to use
   --workflow <full|small>  select full or small task history
   --json                   print machine-readable JSON without prompts or
                            styling
@@ -1259,7 +1259,7 @@ Arguments:
 
 Options:
   --host <codex|claude>    override the saved CLI host preference
-  --role <role>            role requesting advice or receiving skill selections
+  --role <role>            role receiving skill selections
   --root <directory>       include an original skill directory or collection;
                            repeatable
   --global                 edit personal settings instead of repository
@@ -1295,7 +1295,7 @@ Arguments:
 
 Options:
   --host <codex|claude>    override the saved CLI host preference
-  --role <role>            role requesting advice or receiving skill selections
+  --role <role>            role receiving skill selections
   --root <directory>       include an original skill directory or collection;
                            repeatable
   --global                 edit personal settings instead of repository
@@ -1330,7 +1330,7 @@ Arguments:
 
 Options:
   --host <codex|claude>    override the saved CLI host preference
-  --role <role>            role requesting advice or receiving skill selections
+  --role <role>            role receiving skill selections
   --root <directory>       include an original skill directory or collection;
                            repeatable
   --global                 edit personal settings instead of repository
@@ -1365,7 +1365,7 @@ Arguments:
 
 Options:
   --host <codex|claude>    override the saved CLI host preference
-  --role <role>            role requesting advice or receiving skill selections
+  --role <role>            role receiving skill selections
   --root <directory>       include an original skill directory or collection;
                            repeatable
   --global                 edit personal settings instead of repository
@@ -1383,296 +1383,6 @@ Selections grant no extra permissions and do not prove host loading.
 
 Examples:
   kitsu skill reset --role developer --host codex
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-## adviser
-
-### kitsu adviser list
-
-```text
-usage: kitsu adviser list [options]
-
-List configured experimental advisers or a task's saved binding.
-
-Options:
-  --role <role>            role requesting advice or receiving skill selections
-  --task <task>            task whose saved records or adviser access to use
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser list
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser show
-
-```text
-usage: kitsu adviser show <adviser> [options]
-
-Inspect one configured or task-bound experimental adviser.
-
-Arguments:
-  <adviser>          name of an explicitly configured experimental adviser
-
-Options:
-  --task <task>            task whose saved records or adviser access to use
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser show design
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser story-review enable
-
-```text
-usage: kitsu adviser story-review enable --adviser NAME [options]
-
-Approve automatic Jev review for new feature stories in this checkout.
-
-Options:
-  --adviser <name>         configured TypeSafe Jev adviser
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser story-review enable
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser story-review disable
-
-```text
-usage: kitsu adviser story-review disable
-
-Disable automatic feature story review in this checkout.
-
-Options:
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser story-review disable
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser providers
-
-```text
-usage: kitsu adviser providers [options]
-
-List experimental provider capabilities and required credential variables offline.
-
-Options:
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser providers
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser bind
-
-```text
-usage: kitsu adviser bind <task> --workflow <workflow> [options]
-
-Save the explicitly enabled adviser policy for a task.
-
-Arguments:
-  <task>             task name: lowercase words joined by hyphens
-  <workflow>         full for an existing task folder, or small for lightweight history
-
-Options:
-  --workflow <full|small>  select full or small task history
-  --refresh                explicitly adopt policy changes or promote a small
-                           history
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser bind add-login --workflow full
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser ask
-
-```text
-usage: kitsu adviser ask <adviser> --task <task> --role <role> --stage <stage> --request <file> [options]
-
-Consult an explicitly enabled experimental adviser and record its answer.
-
-Arguments:
-  <adviser>          name of an explicitly configured experimental adviser
-  <task>             task name: lowercase words joined by hyphens
-  <role>             specialist role id, or coordinator where supported
-  <stage>            stage of the role making this request
-  <file>             JSON request file, or - to read standard input
-
-Options:
-  --task <task>            task whose saved records or adviser access to use
-  --role <role>            role requesting advice or receiving skill selections
-  --stage <stage>          required workflow stage of this request
-  --request <file|->       required version 1 or 2 request JSON; use - for
-                           standard input
-  --checkpoint <id>        required checkpoint this request addresses
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Request: CLI advisers accept version 1 advice/decision JSON; native advisers
-accept decision, score and boolean requests (version 2 for score/boolean).
-The call may execute a configured CLI or contact an enabled experimental API.
-The complete exchange is recorded. Answers provide no automatic approval.
-
-Examples:
-  kitsu adviser ask design --task add-login --role architect --stage design --request request.json
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser status
-
-```text
-usage: kitsu adviser status <task> [options]
-
-Inspect status readiness of saved experimental adviser checkpoints.
-
-Arguments:
-  <task>             task name: lowercase words joined by hyphens
-
-Options:
-  --checkpoint <id>        consider only this checkpoint
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser status add-login
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser check
-
-```text
-usage: kitsu adviser check <task> [options]
-
-Inspect check readiness of saved experimental adviser checkpoints.
-
-Arguments:
-  <task>             task name: lowercase words joined by hyphens
-
-Options:
-  --checkpoint <id>        consider only this checkpoint
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser check add-login
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser accept
-
-```text
-usage: kitsu adviser accept <id> --task <task> --reason <text> [options]
-
-Record an explicit accept disposition without replacing reviews or approvals.
-
-Arguments:
-  <id>               check or consultation id, as appropriate
-  <task>             task name: lowercase words joined by hyphens
-  <text>             explicit explanation of this recorded decision
-
-Options:
-  --task <task>            task whose saved records or adviser access to use
-  --reason <text>          required explanation; keep the original answer
-  --choice <id>            selected choice from a decision request
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser accept <consultation-id> --task add-login --reason 'Reviewed the answer'
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser reject
-
-```text
-usage: kitsu adviser reject <id> --task <task> --reason <text> [options]
-
-Record an explicit reject disposition without replacing reviews or approvals.
-
-Arguments:
-  <id>               check or consultation id, as appropriate
-  <task>             task name: lowercase words joined by hyphens
-  <text>             explicit explanation of this recorded decision
-
-Options:
-  --task <task>            task whose saved records or adviser access to use
-  --reason <text>          required explanation; keep the original answer
-  --choice <id>            selected choice from a decision request
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser reject <consultation-id> --task add-login --reason 'Reviewed the answer'
-
-Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
-3 gate denial; 4 foreign hook needs attention; 5 not verified.
-```
-
-### kitsu adviser defer
-
-```text
-usage: kitsu adviser defer <id> --task <task> --reason <text> [options]
-
-Record an explicit defer disposition without replacing reviews or approvals.
-
-Arguments:
-  <id>               check or consultation id, as appropriate
-  <task>             task name: lowercase words joined by hyphens
-  <text>             explicit explanation of this recorded decision
-
-Options:
-  --task <task>            task whose saved records or adviser access to use
-  --reason <text>          required explanation; keep the original answer
-  --choice <id>            selected choice from a decision request
-  --json                   print machine-readable JSON without prompts or
-                           styling
-  --help, -h               show this command's help without executing it
-
-Examples:
-  kitsu adviser defer <consultation-id> --task add-login --reason 'Reviewed the answer'
 
 Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
 3 gate denial; 4 foreign hook needs attention; 5 not verified.
@@ -1888,7 +1598,7 @@ usage: kitsu usage show [options]
 Report task tokens and workflow overhead; unknown usage stays unknown.
 
 Options:
-  --task <task>            task whose saved records or adviser access to use
+  --task <task>            task whose saved records to use
   --json                   print machine-readable JSON without prompts or
                            styling
   --diagnostics            inspect captured usage, managed spans, check evidence
@@ -2190,57 +1900,12 @@ Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
 
 Existing spellings retain their original argument rules. Nested help names their preferred replacement.
 
-### kitsu advisers
-
-```text
-usage: kitsu advisers providers [--json] | list [--role <role>] [--task <task>] [--json] | bind | resolve | status | check
-
-Configure optional, experimental advisers; none are enabled by default.
-
-  Opt-in                 configure a definition and repository role access; no advisers or checkpoints are enabled by default
-  providers              list built-in native presets and credentials; offline, works outside a repository
-  list                   print configured advisers; --task selects the saved binding
-  bind                   snapshot configuration with --task and --workflow
-  resolve <id>           append a disposition to a consultation
-  status|check           inspect readiness or require satisfied checkpoints; never invoke models
-  --task <task>          task name; required except with providers or list
-  --role <role>          with list: show only advisers this requester may consult
-  --workflow full|small  with bind: use a change folder or lightweight task record
-  --refresh              with bind: explicitly update the saved policy or promote small to full
-  --disposition <value>  with resolve: accept, reject or defer
-  --reason <text>        with resolve: required explanation of the disposition
-  --choice <id>          with resolve: optional selected option from a decision request
-  --checkpoint <id>      with status/check: consider this required checkpoint only
-  --json                 print one JSON object
-```
-
-### kitsu consult
-
-```text
-usage: kitsu consult --task <task> --role <role> --stage <stage> --adviser <name> --request <file|-> [--checkpoint <id>] [--json]
-
-Ask an explicitly enabled experimental adviser and record the exchange.
-
-  --task <task>       task with a saved adviser binding
-  --role <role>       original requester, including coordinator
-  --stage <stage>     workflow stage of this request
-  --adviser <name>    allowed adviser whose definition still matches the binding
-  --request <file|->  version 1 or 2 JSON file, or standard input; one question
-  --checkpoint <id>   required checkpoint this consultation addresses
-  --json              print the saved consultation, including its ID and outcome
-  Advice JSON         {"version":1,"kind":"advice","question":"What could fail?","context":["src/app.txt"]}
-  Decision JSON       set kind to decision and add choices: [{"id":"a","text":"First option"},{"id":"b","text":"Second option"}]
-  Score JSON          {"version":2,"kind":"score","question":"How complete is the design?","levels":["Incomplete","Partial","Complete"]}
-  Boolean JSON        {"version":2,"kind":"boolean","question":"Does the design handle cancellation?","criteria":{"true":"Explicit cancellation","false":"No cancellation"}}
-  Capabilities        CLI: advice, decision. Native: decision, score, boolean. Results never automatically approve work.
-```
-
 ### kitsu roles
 
 ```text
 usage: kitsu roles [--host claude|codex] [--task <task>] [--json] | set <role> --host claude|codex [--model <model>] [--reasoning <effort>] [--skills <references>] [--global] [--root <directory>] [--json] | reset <role> --host claude|codex [--global] [--json] | check <role> --from <tree> [--task <task>] [--finalize] | text <role>
 
-Print or configure role models, reasoning and skills, list advisers, check writes, or print instructions.
+Print or configure role models, reasoning and skills, check writes, or print instructions.
 
   --host claude|codex         select a host; required with set and reset
   --json                      print the roles as one JSON object
@@ -2251,7 +1916,7 @@ Print or configure role models, reasoning and skills, list advisers, check write
   --root <directory>          with set and --skills: add an explicit skill root; repeat for more roots
   --global                    save or reset personal skills in the user config directory's kitsu/roles.toml; skills only
   reset <role>                remove role overrides in the selected scope; repository skills then inherit personal choices
-  --task <task>               with the table: read bound adviser access; with check: set the task write scope
+  --task <task>               with check: set the task write scope
   check <role> --from <tree>  exit 5 when writes since this tree exceed the role's scope
   --finalize                  with spec-writer and --task: allow current specs for capabilities in --from
   text <role>                 print one role's instructions, or coordinator

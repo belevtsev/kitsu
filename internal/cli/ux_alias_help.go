@@ -19,18 +19,7 @@ func uxAliasHelp(command uxCommand, requested string) uxCommand {
 			command.args += " --host <host>"
 		}
 	}
-	taskFlag := uxOption("task", "task", "required task name supplied with --task")
 	switch requested {
-	case "advisers bind":
-		command.args = "--task <task> --workflow <workflow>"
-		command.flags = append(command.flags, taskFlag)
-		command.examples = []string{"kitsu advisers bind --task add-login --workflow full"}
-	case "advisers status", "advisers check":
-		command.args = "--task <task>"
-		command.flags = append(command.flags, taskFlag)
-		command.examples = []string{"kitsu " + requested + " --task add-login"}
-	case "advisers resolve":
-		command.examples = []string{"kitsu advisers resolve <consultation-id> --task add-login --disposition accept --reason 'Reviewed the answer'"}
 	case "change status":
 		command.args = "[<task>]"
 		command.summary = "Print one full task's stage or list all full task folders"
