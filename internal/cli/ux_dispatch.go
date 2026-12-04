@@ -139,7 +139,7 @@ func uxAliasPath(args []string) []string {
 	if len(out) == 0 {
 		return out
 	}
-	if replacement, ok := map[string]string{"roles": "role", "skills": "skill", "advisers": "adviser", "change": "task", "tokens": "usage"}[out[0]]; ok {
+	if replacement, ok := map[string]string{"roles": "role", "skills": "skill", "change": "task", "tokens": "usage"}[out[0]]; ok {
 		out[0] = replacement
 	}
 	if len(out) > 1 && out[0] == "task" && out[1] == "status" {

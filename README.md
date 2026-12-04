@@ -6,11 +6,11 @@
 
 **Coordinate Codex and Claude Code from a ticket to a verified change.**
 
-Give Kitsu an issue, a design, or an unfinished patch. In the configured workflow preview, you choose which host plans, writes tests, implements, and reviews. Kitsu passes work between roles, runs the checks, and keeps the request and evidence under one task ID. Start in either plugin and pick up where you left off in the same Git worktree. [See Codex and Claude Code work on one task](#how-kitsu-works)
+Give Kitsu a prompt, a Markdown spec, or a public issue URL. Run `kitsu work "Fix CSV quoting" --branch feat/csv --detach --pr` to execute locally in an isolated Git worktree with automatic retries, scoped tool permissions, token circuit breakers, independent review, and auto-cleaned worktrees — or queue multiple tasks overnight with `kitsu queue add` and `kitsu queue run --concurrency 2`. [See Codex and Claude Code work on one task](#how-kitsu-works)
 
 Use the task skill in either host to save feature acceptance criteria, verify the exact candidate, and share a Markdown receipt. Start a failed GitHub check repair with `kitsu task ci` and an approved local reproduction. [Deliver a feature](docs/task-harness.md#deliver-a-feature) · [Repair a failed PR check](docs/task-harness.md#repair-a-failed-pr-check)
 
-You can opt in to running eligible feature checks before the first required review. You can also enable one Jev story review at intake for new features in your checkout. [Verify before review](docs/task-harness.md#verify-before-review) · [Jev setup](docs/advisers.md#review-feature-stories-at-intake-with-jev)
+You can opt in to running eligible feature checks before the first required review, or unlock full multi-role planning and test-first verification locally with `--entry plan`. [Verify before review](docs/task-harness.md#verify-before-review)
 
 ## Install
 

@@ -1592,7 +1592,7 @@ usage: kitsu check add <id> [options] -- <program> [<argument>...]
 Declare a repository check without invoking a shell.
 
 Arguments:
-  <id>               check or consultation id, as appropriate
+  <id>               check id
   <program>          executable run directly without a shell
   <argument>         argument passed unchanged to the check program
 
@@ -1645,7 +1645,7 @@ usage: kitsu check run [<id>...] [options]
 Run declared checks that lack passing evidence for current content.
 
 Arguments:
-  <id>               check or consultation id, as appropriate
+  <id>               check id
 
 Options:
   --force                  run even when passing evidence exists

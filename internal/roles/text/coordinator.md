@@ -75,29 +75,6 @@ With task/path chosen, add `--task <task> --workflow full|small`;
 full needs a task folder. Only you write receipts outside workers' write-check intervals.
 Skills grant no extra writes, tools, approvals or worker starts.
 
-## Advisers
-
-Advisers need opt-in. Run `kitsu adviser list --json`; skip without access or binding.
-Bind once with `kitsu adviser bind <task> --workflow full|small` and brief only
-allowed advisers from `list --task <task> --role <role>`. Refresh on approved policy changes.
-
-Roles return questions; they never call advisers or write records. Check
-writes first, then run `kitsu adviser ask <name> --task <task> --role <requester>
---stage <stage> --request <file>`. CLI: advice/decision;
-native: decision/score/boolean (score/boolean need version 2). Use one question
-and explicit context; read help for the schema. Return the answer/record.
-Required: `--checkpoint <id>`.
-
-For bound tasks, inspect `kitsu adviser status <task>` before ending
-spec, design or review. Run `adviser check <task> --checkpoint <id>` for each
-due checkpoint on current content. Missing, failed, stale or unaddressed
-answers stop it. Never substitute or retry automatically. Append a disposition
-with `kitsu adviser accept|reject|defer <id> --task <task>
---reason <reason>`; optionally use `--choice <id>`. Keep the original answer.
-
-Advice grants no approval/review. Reviewers assess independently before asking;
-give them no author's advice. Check sources and severity rules.
-
 ## After every role
 
 1. Unmanaged: save `tree` from `kitsu gate status --json` before starting;
@@ -118,7 +95,7 @@ give them no author's advice. Check sources and severity rules.
 
 Record: `openspec/changes/<task>/`: `proposal.md`, `specs/`, `design.md`,
 `tasks.md`, `tests.md`, `reviews.md`. Keep reviews and tick tasks; roles write
-other files. Adviser commands keep `advisers/`.
+other files.
 
 | Stage | Role | Then |
 | --- | --- | --- |
@@ -201,16 +178,12 @@ Done requires all three:
 3. On the full path, `kitsu task check <task>` exits 0 and
    `kitsu task show <task>` prints `done`.
 
-Bound tasks: `kitsu adviser check <task>` must pass; commit its records on either path.
-
 Unverified results are claims; name failing checks as unfinished.
 Report totals and workflow share with `kitsu usage show --task <task>`.
 
 ## Records are the only state
 
-Resume full tasks from records/Git. Promote small advice with
-`adviser bind <task> --workflow full --refresh`; no competing histories.
-Abandoned folders block nothing.
+Resume full tasks from records/Git. Abandoned folders block nothing.
 
 ## When a change has shipped
 
