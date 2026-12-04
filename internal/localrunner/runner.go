@@ -39,12 +39,13 @@ var ErrLeft = errors.New("the command was stopped")
 
 // The files of one job, in its own directory of the user's cache.
 const (
-	attemptFile = "attempt.json" // what to run; written once, before the supervisor starts
-	filesFile   = "files.json"   // the candidate, until the job ends
-	receiptFile = "receipt.json" // the signed result
-	cancelFile  = "cancel"       // asks the supervisor to stop the job
-	lockFile    = "lock"         // held by the supervisor for its whole life
-	treeDir     = "tree"         // the private copy of the candidate, until the job ends
+	attemptFile   = "attempt.json" // what to run; written once, before the supervisor starts
+	filesFile     = "files.json"   // the candidate, until the job ends
+	receiptFile   = "receipt.json" // the signed result
+	cancelFile    = "cancel"       // asks the supervisor or driver to stop
+	lockFile      = "lock"         // held by the supervisor or driver for its whole life
+	driverLogFile = "driver.log"   // output of a detached local task driver
+	treeDir       = "tree"         // the private copy of the candidate, until the job ends
 
 	poll = 200 * time.Millisecond
 	keep = 7 * 24 * time.Hour
@@ -293,24 +294,138 @@ func (r *Runner) dir(id string) (string, error) {
 	return filepath.Join(r.cache, id), nil
 }
 
+func (r *Runner) runDir(task string) string {
+	return filepath.Join(r.cache, "run-"+workflowrunner.Digest([]any{r.project, task})[:16])
+}
+
 // Drive makes this command the only one that drives the run of a task in
 // this worktree. A second command calls waiting and stays here until the
 // first has ended; it then finds the run where the first left it. The
 // returned function lets the next command in. After an error no lock is held.
 func (r *Runner) Drive(ctx context.Context, task string, waiting func()) (func(), error) {
-	dir := filepath.Join(r.cache, "run-"+workflowrunner.Digest([]any{r.project, task})[:16])
+	dir := r.runDir(task)
 	for wait := fslock.NoWait; ; wait = 0 {
 		_ = os.MkdirAll(dir, 0o700)
 		lock, err := fslock.Acquire(ctx, filepath.Join(dir, lockFile), fslock.Options{Wait: wait})
 		switch {
 		case err == nil:
-			return func() { _ = lock.Close() }, nil
+			return func() {
+				_ = os.Remove(filepath.Join(dir, cancelFile))
+				_ = lock.Close()
+			}, nil
 		case errors.Is(err, fslock.ErrBusy):
 			waiting()
 		case !errors.Is(err, fslock.ErrReplaced): // a pruned lock is taken again
 			return func() {}, err
 		}
 	}
+}
+
+// StartDetached launches a detached `kitsu task run --resume <task>` driver in
+// r.project, capturing its output in runDir(task)/driver.log. It waits briefly
+// until the child acquires the Drive lock or exits so callers can immediately
+// follow logs or request cancellation without a startup race.
+func (r *Runner) StartDetached(task string, extraArgs ...string) (string, error) {
+	dir := r.runDir(task)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	_ = os.Remove(filepath.Join(dir, cancelFile))
+	logPath := filepath.Join(dir, driverLogFile)
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = log.Close() }()
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	args := append([]string{"task", "run", "--resume", task}, extraArgs...)
+	exited, err := proc.Detach(proc.Spec{Path: self, Args: args, Dir: r.project, Env: os.Environ(), Stdout: log, Stderr: log})
+	if err != nil {
+		return "", err
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !busy(dir) && time.Now().Before(deadline) {
+		select {
+		case <-exited:
+			return logPath, nil
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	return logPath, nil
+}
+
+// WatchCancel returns a context that cancels if `kitsu task stop` writes the
+// task's cancel marker while this driver is running.
+func (r *Runner) WatchCancel(ctx context.Context, task string) (context.Context, context.CancelFunc) {
+	watchCtx, cancel := context.WithCancel(ctx)
+	go watch(watchCtx, cancel, filepath.Join(r.runDir(task), cancelFile))
+	return watchCtx, cancel
+}
+
+// RequestStop asks a running local driver and/or active job for task to stop
+// cleanly and waits briefly for their locks to clear. It reports whether any
+// process was running when stop was requested.
+func (r *Runner) RequestStop(ctx context.Context, task, activeAttempt string) (bool, error) {
+	runDir := r.runDir(task)
+	driverBusy := busy(runDir)
+	attemptDir, attemptBusy := "", false
+	if activeAttempt != "" {
+		if d, err := r.dir(activeAttempt); err == nil {
+			attemptDir, attemptBusy = d, busy(d)
+		}
+	}
+	if !driverBusy && !attemptBusy {
+		return false, nil
+	}
+	if driverBusy {
+		if err := os.WriteFile(filepath.Join(runDir, cancelFile), nil, 0o600); err != nil {
+			return true, err
+		}
+	}
+	if attemptBusy {
+		if err := os.WriteFile(filepath.Join(attemptDir, cancelFile), nil, 0o600); err != nil {
+			return true, err
+		}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if !busy(runDir) && (attemptDir == "" || !busy(attemptDir)) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return true, ctx.Err()
+		case <-time.After(poll):
+		}
+	}
+	return true, nil
+}
+
+// DriverRunning reports whether a local task driver currently holds the run lock.
+func (r *Runner) DriverRunning(task string) bool { return busy(r.runDir(task)) }
+
+// AttemptRunning reports whether a local job supervisor holds the attempt lock.
+func (r *Runner) AttemptRunning(attempt string) bool {
+	if attempt == "" {
+		return false
+	}
+	d, err := r.dir(attempt)
+	return err == nil && busy(d)
+}
+
+// LogPaths returns the driver log path for task and, when attempt is non-empty
+// and valid, the supervisor log path for that attempt.
+func (r *Runner) LogPaths(task, attempt string) (driverLog, attemptLog string) {
+	driverLog = filepath.Join(r.runDir(task), driverLogFile)
+	if attempt != "" {
+		if d, err := r.dir(attempt); err == nil {
+			attemptLog = filepath.Join(d, "supervisor.log")
+		}
+	}
+	return driverLog, attemptLog
 }
 
 // prune forgets the jobs that ended more than a week ago. A task keeps every

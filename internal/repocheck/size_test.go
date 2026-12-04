@@ -14,7 +14,7 @@ const (
 	maxCoreLines         = 6502 // Includes strict pre-push framing with a denial of dropped input, held index copies, workspace share declarations and protections for runner approvals, local check approvals, host notices, the task ledger and the local runner key and cache.
 	maxRolesLines        = 4588 // Existing per-host settings, single-host assignments, repository role initialization, change validation and Claude context-suffix matching.
 	maxSkillLines        = 2009
-	maxUXLines           = 3550 // Shared routing, help, install defaults, forms, completion and approval.
+	maxUXLines           = 3556 // Shared routing, top-level leaf dispatch, help, install defaults, forms, completion and approval.
 	maxOnboardingLines   = 2130 // Local setup diagnostics, verified installation of both plugins with the role plugin's off switch, and explicit host handoff.
 	maxContextLines      = 2000 // Opt-in Go collection, briefs, compact checks and private artifacts.
 	maxWorkerLines       = 1500 // Saved dispatch, local intervals, bounded QE hints and configured handback checks.
@@ -22,8 +22,8 @@ const (
 	maxStateLines        = 750  // Bounded coordinator projections, retained baselines and section deltas.
 	maxVerificationLines = 2200 // Behavioral plans, shared history and current local task observations.
 	maxInsightLines      = 3000 // Read-only workflow diagnostics, optional notes and explicit budget metadata.
-	maxConfiguredLines   = 3311 // Persisted role orchestration, the supervised runner protocol, runner interface, repair failure logs, inline reviewer diffs, verified local skill delivery, delta local imports and token-limit pauses.
-	maxLocalRunnerLines  = 1870 // Local runner: Git tree materialization, shared ignored dependencies, transient host retries, scoped Claude tool permissions, live heartbeats and headless agents.
+	maxConfiguredLines   = 3331 // Persisted role orchestration, the supervised runner protocol, runner interface, repair failure logs, inline reviewer diffs, verified local skill delivery, delta local imports, token-limit pauses and detached dispatch.
+	maxLocalRunnerLines  = 2315 // Local runner: Git tree materialization, shared ignored dependencies, transient host retries, scoped Claude tool permissions, live heartbeats, detached drivers, logs/stop control, kitsu work shortcut and headless agents.
 )
 
 // localRunnerCode includes the detached start in internal/proc, which exists

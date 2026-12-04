@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/belevtsev/kitsu/v3/internal/harness"
+	"github.com/belevtsev/kitsu/v3/internal/localrunner"
 	"github.com/belevtsev/kitsu/v3/internal/workflowrunner"
 )
 
@@ -30,6 +31,7 @@ func workflowCommand() uxCommand {
 			uxOption("include", "path", "include a pre-existing change in the authorized commit"),
 			uxOption("expect", "text", "require a reviewed assertion with -- PROGRAM ARGS"),
 			uxOption("local", "", "run the jobs on this machine, gated by the approved checks of kitsu.toml"),
+			uxOption("detach", "", "start a detached background driver for a local run and return immediately"),
 			requireReviewFlag(),
 			uxOption("retry", "", "retry the current stage after resolving a reported problem"),
 			uxOption("release", "attempt", "reconcile an outstanding attempt with the runner operator’s release authorization"),
@@ -43,10 +45,10 @@ func workflowCommand() uxCommand {
 
 type workflowOptions struct {
 	harnessOptions
-	resume, release         string
-	reworkMax               int
-	maxTokens               int64
-	approveAssertion, local bool
+	resume, release                 string
+	reworkMax                       int
+	maxTokens                       int64
+	approveAssertion, local, detach bool
 }
 
 func parseWorkflow(args []string) (workflowOptions, error) {
@@ -68,6 +70,7 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	f.BoolVar(&o.approveAssertion, "approve-assertion", false, "")
 	f.BoolVar(&o.json, "json", false, "")
 	f.BoolVar(&o.local, "local", false, "")
+	f.BoolVar(&o.detach, "detach", false, "")
 	o.bindLimitFlags(f)
 	p, err := parseArgs(f, args)
 	if err != nil {
@@ -85,6 +88,9 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	}
 	if o.maxTokens < 0 {
 		return o, usagef("--max-tokens must be positive")
+	}
+	if o.detach && o.release != "" {
+		return o, usagef("--detach cannot be combined with --release")
 	}
 	if o.resume != "" {
 		if err := o.validateResume(f, p); err != nil {
@@ -127,7 +133,7 @@ func (o workflowOptions) validateResume(f *flag.FlagSet, p parsed) error {
 	}
 	var err error
 	f.Visit(func(f *flag.Flag) {
-		if !slices.Contains([]string{"resume", "retry", "release", "rework-limit", "max-tokens", "json", "include", "approve-assertion"}, f.Name) {
+		if !isWorkResumeFlagAllowed(f.Name) {
 			err = usagef("use task extend to change scope on a saved task")
 		}
 	})
@@ -149,7 +155,21 @@ func runConfiguredWorkflow(ctx context.Context, cfg Config, args []string) (err 
 	if err := validateWorkflowPolicy(s.workflowRunner.Offer().Policy); err != nil {
 		return err
 	}
+	if o.detach {
+		if _, ok := s.workflowRunner.(*localrunner.Runner); !ok {
+			return usagef("--detach is supported only for local runs")
+		}
+		if err := workflowIntake(ctx, s, o); err != nil {
+			return err
+		}
+		return startDetachedLocalRun(s, o)
+	}
 	defer driveWorkflow(ctx, s, o, &err)()
+	if r, ok := s.workflowRunner.(*localrunner.Runner); ok {
+		var stopWatch context.CancelFunc
+		ctx, stopWatch = r.WatchCancel(ctx, o.id)
+		defer stopWatch()
+	}
 	if o.release != "" {
 		return releaseWorkflowAttempt(ctx, s, o)
 	}

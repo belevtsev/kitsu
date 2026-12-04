@@ -3,6 +3,8 @@
 Generated from command metadata. For setup and worked examples, see the [CLI guide](cli.md).
 Regenerate with `GOWORK=off go test ./internal/cli -run TestUXCommandReferenceIsGenerated -update-cli-reference`.
 
+## work
+
 ## agent
 
 ### kitsu agent setup
@@ -626,6 +628,8 @@ Options:
   --expect <text>          require a reviewed assertion with -- PROGRAM ARGS
   --local                  run the jobs on this machine, gated by the approved
                            checks of kitsu.toml
+  --detach                 start a detached background driver for a local run
+                           and return immediately
   --require-review         require an independent review of the candidate
   --retry                  retry the current stage after resolving a reported
                            problem
@@ -644,6 +648,53 @@ Options:
 Examples:
   kitsu task run "Fix CSV quoting" --until verify
   kitsu task run --resume export-quoting
+
+Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
+3 gate denial; 4 foreign hook needs attention; 5 not verified.
+```
+
+### kitsu task logs
+
+```text
+usage: kitsu task logs <task> [options]
+
+Read or follow the live driver and worker logs of a local task run.
+
+Arguments:
+  <task>             task name: lowercase words joined by hyphens
+
+Options:
+  --follow                 stream new log lines until the local task finishes
+  --worker                 read the active or latest worker supervisor log
+                           instead of the driver log
+  --help, -h               show this command's help without executing it
+
+Examples:
+  kitsu task logs fix-login
+  kitsu task logs fix-login --follow
+  kitsu task logs fix-login --worker --follow
+
+Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
+3 gate denial; 4 foreign hook needs attention; 5 not verified.
+```
+
+### kitsu task stop
+
+```text
+usage: kitsu task stop <task> [options]
+
+Cleanly stop a running local task driver and its active worker.
+
+Arguments:
+  <task>             task name: lowercase words joined by hyphens
+
+Options:
+  --json                   print machine-readable JSON
+  --help, -h               show this command's help without executing it
+
+Examples:
+  kitsu task stop fix-login
+  kitsu task stop fix-login --json
 
 Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
 3 gate denial; 4 foreign hook needs attention; 5 not verified.

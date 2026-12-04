@@ -281,3 +281,62 @@ func TestLocalRunPausesAtMaxTokensAndResumesWhenRaised(t *testing.T) {
 		t.Fatalf("expected done after raising max-tokens, got %#v (claude=%d)", doneReply, len(calls("claude")))
 	}
 }
+
+func TestLocalWorkDetachLogsAndStop(t *testing.T) {
+	r := localRunRepo(t, kitsutest.Demo(t))
+	waitFile := filepath.Join(t.TempDir(), "never-created")
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"codex": {
+			{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed},
+			{Wait: waitFile, Result: completed},
+		},
+		"claude": {
+			{Diff: true, Result: approved},
+		},
+	})
+
+	// 1. Start a detached task using the short `kitsu work` verb and follow logs to completion.
+	started := r.Kitsu("work", "Add a greeting", "--id", "detached-done", "--detach", "--json")
+	if started.Code != 0 {
+		t.Fatalf("kitsu work --detach failed, exit %d:\n%s", started.Code, started.Output())
+	}
+	var startReply map[string]any
+	if err := json.Unmarshal([]byte(started.Stdout), &startReply); err != nil {
+		t.Fatalf("invalid detach json: %v\n%s", err, started.Output())
+	}
+	if startReply["task"] != "detached-done" || startReply["detached"] != true {
+		t.Fatalf("unexpected detach reply: %#v", startReply)
+	}
+
+	logs := r.Kitsu("task", "logs", "detached-done", "--follow")
+	if logs.Code != 0 || !strings.Contains(logs.Stdout, "next done") {
+		t.Fatalf("task logs --follow did not observe completion, exit %d:\n%s", logs.Code, logs.Output())
+	}
+	if r.Read("src/hello.txt") != "hello\n" {
+		t.Fatalf("detached developer edit was not imported: %q", r.Read("src/hello.txt"))
+	}
+	if len(calls("codex")) != 1 || len(calls("claude")) != 1 {
+		t.Fatalf("want 1 developer and 1 reviewer call, got %d and %d", len(calls("codex")), len(calls("claude")))
+	}
+
+	// Stopping an already-finished task reports stopped=false cleanly.
+	idleStop := r.Kitsu("task", "stop", "detached-done", "--json")
+	if idleStop.Code != 0 || !strings.Contains(idleStop.Stdout, `"stopped": false`) {
+		t.Fatalf("stopping idle task failed, exit %d:\n%s", idleStop.Code, idleStop.Output())
+	}
+
+	// 2. Start a second detached task that blocks in codex, stop it cleanly, and confirm checkout is freed.
+	waiting := r.Kitsu("work", "Hold worker open", "--id", "detached-stop", "--detach", "--json")
+	if waiting.Code != 0 {
+		t.Fatalf("second kitsu work --detach failed, exit %d:\n%s", waiting.Code, waiting.Output())
+	}
+	stopped := r.Kitsu("task", "stop", "detached-stop", "--json")
+	if stopped.Code != 0 || !strings.Contains(stopped.Stdout, `"stopped": true`) {
+		t.Fatalf("task stop did not stop active detached run, exit %d:\n%s", stopped.Code, stopped.Output())
+	}
+	// Another task can immediately run in the same checkout once stopped.
+	next := r.Kitsu("work", "Verify checkout is free", "--id", "after-stop", "--entry", "verify")
+	if next.Code != 0 || !strings.Contains(next.Output(), "next done") {
+		t.Fatalf("checkout stayed locked after task stop, exit %d:\n%s", next.Code, next.Output())
+	}
+}
