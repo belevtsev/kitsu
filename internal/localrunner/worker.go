@@ -16,9 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/belevtsev/kitsu/v3/internal/onboarding"
 	"github.com/belevtsev/kitsu/v3/internal/proc"
-	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/workflowrunner"
 )
 
@@ -44,9 +42,9 @@ type answer struct {
 // For a role that may write, got also holds the files the agent changed.
 func (a attempt) work(ctx context.Context, dir, tree string, files []workflowrunner.File, got *workflowrunner.Receipt) error {
 	job := a.Job
-	program, native := onboarding.HostExecutable(job.Host)
-	if !slices.Contains(roles.Hosts, job.Host) || !native {
-		return fmt.Errorf("the role %s needs the program %q on an absolute PATH entry", job.Role, job.Host)
+	program, err := resolveWorkerProgram(job, a.HostSpec)
+	if err != nil {
+		return err
 	}
 	if strings.TrimSpace(job.Prompt) == "" || !object(job.Schema) {
 		return errors.New("the job has no assignment or no schema for its result")
@@ -104,14 +102,18 @@ func (a attempt) runWorkerWithRetries(ctx context.Context, program, dir, tree st
 func (a attempt) runWorkerOnce(ctx context.Context, program, dir, tree string) (*answer, error, bool) {
 	job := a.Job
 	said := &answer{}
-	args, stdin, parse, finish, err := launch(job, a.Offer.Policy.Checks, dir, tree, said)
+	args, stdin, parse, finish, err := launchWithSpec(job, a.HostSpec, a.Offer.Policy.Checks, dir, tree, said)
 	if err != nil {
 		return nil, err, false
+	}
+	var extraEnv []string
+	if a.HostSpec != nil {
+		extraEnv = a.HostSpec.Env
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	events := &stream{parse: parse, cancel: cancel}
-	ended := proc.Run(runCtx, proc.Spec{Path: program, Args: args, Dir: tree, Env: workerEnvironment(),
+	ended := proc.Run(runCtx, proc.Spec{Path: program, Args: args, Dir: tree, Env: workerEnvironment(extraEnv),
 		Stdin: stdin, Stdout: events, StderrLimit: 8 << 10, WaitDelay: drain})
 	events.consume()
 	fmt.Fprintf(os.Stderr, "%s\n%s: status %d, %v\n", ended.Stderr, job.Host, ended.Code, ended.Err)
@@ -177,10 +179,10 @@ var passed = []string{
 	"GEMINI_API_KEY", "GOOGLE_API_KEY",
 }
 
-func workerEnvironment() []string {
+func workerEnvironment(extra []string) []string {
 	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(strings.ToUpper(kv), "=")
-		return !slices.Contains(passed, name) && !strings.HasPrefix(name, "LC_") && !strings.HasPrefix(name, "XDG_") &&
+		return !slices.Contains(passed, name) && !slices.Contains(extra, name) && !strings.HasPrefix(name, "LC_") && !strings.HasPrefix(name, "XDG_") &&
 			!strings.HasPrefix(name, "AGY_") && !strings.HasPrefix(name, "ANTIGRAVITY_")
 	})
 }

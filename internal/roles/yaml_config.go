@@ -33,6 +33,7 @@ func ParseYAML(name string, data []byte) (*Config, error) {
 		Models:       map[string]map[string]Model{},
 		Skills:       map[string]map[string][]string{},
 		Instructions: map[string]RoleInstructions{},
+		Hosts:        file.Hosts,
 	}
 	if file.Defaults.Host == "" && len(file.Roles) == 0 {
 		return cfg, nil
@@ -40,8 +41,8 @@ func ParseYAML(name string, data []byte) (*Config, error) {
 	cfg.Version = WorkflowConfigVersion
 	cfg.assignments = map[string]string{}
 	var problems []Problem
-	if file.Defaults.Host != "" && !slices.Contains(Hosts, file.Defaults.Host) {
-		problems = append(problems, Problem{Text: "`defaults.host` must be `codex`, `claude`, or `agy`"})
+	if file.Defaults.Host != "" && !cfg.KnownHost(file.Defaults.Host) {
+		problems = append(problems, Problem{Text: fmt.Sprintf("`defaults.host` must be one of %s", strings.Join(cfg.AllHosts(), ", "))})
 	}
 	for _, role := range sortedKeys(file.Roles) {
 		if !Known(role) {
@@ -68,8 +69,8 @@ func applyYAMLRole(cfg *Config, file *decl.File, id string) *Problem {
 	if host == "" {
 		return &Problem{Line: entry.Line, Text: fmt.Sprintf("roles.%s requires `host` (or set `defaults.host`)", id)}
 	}
-	if !slices.Contains(Hosts, host) {
-		return &Problem{Line: entry.Line, Text: fmt.Sprintf("`host` under roles.%s must be `codex`, `claude`, or `agy`", id)}
+	if !cfg.KnownHost(host) {
+		return &Problem{Line: entry.Line, Text: fmt.Sprintf("`host` under roles.%s must be one of %s", id, strings.Join(cfg.AllHosts(), ", "))}
 	}
 	cfg.assignments[id] = host
 	if cfg.Models[host] == nil {
@@ -142,8 +143,8 @@ func EditYAMLSelection(name string, data []byte, host, role string, model Model,
 			}
 		}
 	}
-	if !slices.Contains(Hosts, host) {
-		return nil, fmt.Errorf("%s host must be codex, claude, or agy", role)
+	if !cfg.KnownHost(host) {
+		return nil, fmt.Errorf("%s host must be one of %s", role, strings.Join(cfg.AllHosts(), ", "))
 	}
 	doc, root, err := unmarshalYAMLRoot(data)
 	if err != nil {

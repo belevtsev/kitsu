@@ -11,8 +11,11 @@ import (
 	"github.com/belevtsev/kitsu/v3/internal/gitx"
 )
 
-// Hosts are the agent hosts a role has a model on.
+// Hosts are the built-in agent hosts a role has default models on.
 var Hosts = []string{"claude", "codex", "agy"}
+
+// ValidHostName reports whether name is a valid built-in or custom host identifier.
+func ValidHostName(name string) bool { return decl.ValidHostName(name) }
 
 // Model is the model and the effort a role runs with on one host.
 type Model struct {

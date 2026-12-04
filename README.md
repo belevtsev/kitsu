@@ -258,6 +258,32 @@ kitsu role list
 
 `role init` creates `kitsu-roles.toml` in this repository. Omit it when you already have a version 2 roles file. Edit the TOML directly or ask either host to update it.
 
+Or configure everything—checks, workspace sharing, role defaults, custom role instructions, and any custom CLI host—in a single `kitsu.yaml` (`kitsu gate init --yaml` or `kitsu role init --yaml --host agy`):
+
+```yaml
+version: 1
+workspace:
+  share: [node_modules, .venv]
+checks:
+  - id: unit
+    run: [go, test, ./... ]
+hosts:
+  my-cli:
+    protocol: generic
+    command: [opencode, run, --format, json]
+    prompt: stdin
+    output: json
+defaults:
+  host: agy
+  effort: high
+roles:
+  developer:
+    host: my-cli
+    instructions: "Keep edits minimal."
+  reviewer:
+    host: claude
+```
+
 > Use Kitsu’s managed skill to set the architect to Codex with GPT-6.1 Sol at max reasoning, and the developer to Claude Code with Sonnet at high reasoning. Show me the role table.
 
 In Claude Code, start the same request with `/kitsu-team:managed`. Install and sign in to both hosts if you assign roles to both. Role changes apply to new tasks. [All roles and TOML example](docs/configured-workflow.md#configure-the-roles)

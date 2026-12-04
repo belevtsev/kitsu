@@ -118,7 +118,7 @@ func (w *Workflow) Valid() bool {
 		}
 	}
 	for role, assignment := range w.Roles {
-		if !roles.Known(role) || !slices.Contains(roles.Hosts, assignment.Host) {
+		if !roles.Known(role) || !roles.ValidHostName(assignment.Host) {
 			return false
 		}
 	}

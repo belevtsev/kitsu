@@ -20,9 +20,10 @@ import (
 
 // Options identifies the host, working directory and running Kitsu version.
 type Options struct {
-	Host    string `json:"host"`
-	Dir     string `json:"dir"`
-	Version string `json:"version"`
+	Host       string         `json:"host"`
+	Dir        string         `json:"dir"`
+	Version    string         `json:"version"`
+	CustomHost *decl.HostSpec `json:"-"`
 }
 
 // Report describes configuration evidence, not authenticated or tested orchestration.
@@ -51,38 +52,15 @@ func Inspect(ctx context.Context, options Options) (Report, error) {
 }
 
 func inspect(ctx context.Context, options Options, system string) (Report, error) {
-	if options.Host != "codex" && options.Host != "claude" && options.Host != "agy" {
-		return Report{}, errors.New("onboarding requires host codex, claude or agy")
-	}
-	if err := ctx.Err(); err != nil {
+	dir, home, err := validateInspectInputs(ctx, options)
+	if err != nil {
 		return Report{}, err
-	}
-	if options.Dir == "" {
-		options.Dir = "."
-	}
-	dir, err := filepath.Abs(options.Dir)
-	if err != nil {
-		return Report{}, errors.New("cannot locate onboarding directory")
-	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return Report{}, errors.New("onboarding directory must be an existing directory")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return Report{}, errors.New("cannot locate host configuration home")
 	}
 	report := Report{Host: options.Host, Ready: true, Checks: []Check{}}
 	report.add(cliCheck(options.Version))
-	var native bool
-	report.HostExecutable, native = HostExecutable(options.Host)
-	if report.HostExecutable == "" {
-		report.add(Check{ID: "host_cli", Status: "fail", Summary: "Host CLI is missing from absolute PATH entries", Actions: []string{"Install the " + options.Host + " CLI and add its directory to PATH."}})
-	} else if !native {
-		report.add(Check{ID: "host_cli", Status: "fail", Summary: "Host CLI resolves to a shell wrapper", Detail: "Task launch needs a native executable for direct argument passing.", Actions: []string{"Install a native host .exe, or use kitsu task start --print to copy the prompt into your host."}})
-		report.HostExecutable = ""
-	} else {
-		report.add(Check{ID: "host_cli", Status: "pass", Summary: "Host CLI executable found", Detail: report.HostExecutable + "; availability only, version and authentication were not checked."})
-	}
+	exe, cliHostCheck := hostCLICheck(options)
+	report.HostExecutable = exe
+	report.add(cliHostCheck)
 	repo, repoErr := gitx.Open(ctx, dir)
 	root := dir
 	switch {
@@ -95,6 +73,9 @@ func inspect(ctx context.Context, options Options, system string) (Report, error
 	}
 	if options.Host == "agy" {
 		return finishAgyInspect(ctx, report, repo, repoErr)
+	}
+	if options.CustomHost != nil {
+		return finishCustomHostInspect(ctx, report, *options.CustomHost, repo, repoErr)
 	}
 	state := readSettings(options.Host, home, root, dir, system)
 	if state.problem != "" {
@@ -118,6 +99,50 @@ func inspect(ctx context.Context, options Options, system string) (Report, error
 	return report, nil
 }
 
+func validateInspectInputs(ctx context.Context, options Options) (dir, home string, err error) {
+	if options.CustomHost == nil && options.Host != "codex" && options.Host != "claude" && options.Host != "agy" {
+		return "", "", errors.New("onboarding requires host codex, claude or agy")
+	}
+	if options.CustomHost != nil && !decl.ValidHostName(options.Host) {
+		return "", "", errors.New("custom host name is invalid")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
+	if options.Dir == "" {
+		options.Dir = "."
+	}
+	dir, err = filepath.Abs(options.Dir)
+	if err != nil {
+		return "", "", errors.New("cannot locate onboarding directory")
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return "", "", errors.New("onboarding directory must be an existing directory")
+	}
+	home, err = os.UserHomeDir()
+	if err != nil {
+		return "", "", errors.New("cannot locate host configuration home")
+	}
+	return dir, home, nil
+}
+
+func hostCLICheck(options Options) (string, Check) {
+	programName := options.Host
+	if options.CustomHost != nil {
+		if argv := options.CustomHost.EffectiveCommand(false); len(argv) > 0 {
+			programName = argv[0]
+		}
+	}
+	exe, native := ResolveExecutable(programName)
+	if exe == "" {
+		return "", Check{ID: "host_cli", Status: "fail", Summary: "Host CLI is missing from absolute PATH entries", Actions: []string{"Install the " + programName + " CLI and add its directory to PATH."}}
+	}
+	if !native {
+		return "", Check{ID: "host_cli", Status: "fail", Summary: "Host CLI resolves to a shell wrapper", Detail: "Task launch needs a native executable for direct argument passing.", Actions: []string{"Install a native host .exe, or use kitsu task start --print to copy the prompt into your host."}}
+	}
+	return exe, Check{ID: "host_cli", Status: "pass", Summary: "Host CLI executable found", Detail: exe + "; availability only, version and authentication were not checked."}
+}
+
 func finishAgyInspect(ctx context.Context, report Report, repo *gitx.Repo, repoErr error) (Report, error) {
 	report.add(Check{
 		ID:      "plugin",
@@ -131,6 +156,27 @@ func finishAgyInspect(ctx context.Context, report Report, repo *gitx.Repo, repoE
 		Summary: "Host runtime verification is still required",
 		Detail:  "Authentication, model access and live orchestration were not tested.",
 		Actions: []string{"Run agy models to verify authentication and available models."},
+	})
+	report.add(gitCheck(ctx, repo, repoErr))
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
+	return report, nil
+}
+
+func finishCustomHostInspect(ctx context.Context, report Report, spec decl.HostSpec, repo *gitx.Repo, repoErr error) (Report, error) {
+	report.add(Check{
+		ID:      "plugin",
+		Status:  "pass",
+		Summary: "Custom YAML host needs no Kitsu plugin",
+		Detail:  fmt.Sprintf("Configured in kitsu.yaml with protocol %q.", spec.EffectiveProtocol()),
+	})
+	report.add(Check{
+		ID:      "hook_runtime",
+		Status:  "warn",
+		Summary: "Host runtime verification is still required",
+		Detail:  "Authentication, model access and live orchestration were not tested.",
+		Actions: []string{"Approve the declaration with kitsu check trust before running local tasks."},
 	})
 	report.add(gitCheck(ctx, repo, repoErr))
 	if err := ctx.Err(); err != nil {
@@ -189,6 +235,22 @@ func absoluteExecutable(name string) string {
 func HostExecutable(host string) (path string, native bool) {
 	path = absoluteExecutable(host)
 	return path, path != "" && (runtime.GOOS != "windows" || strings.EqualFold(filepath.Ext(path), ".exe"))
+}
+
+// ResolveExecutable resolves either a bare program name on absolute PATH or an
+// explicit absolute executable file path.
+func ResolveExecutable(program string) (path string, native bool) {
+	if program == "" {
+		return "", false
+	}
+	if !filepath.IsAbs(program) {
+		return HostExecutable(program)
+	}
+	info, err := os.Stat(program)
+	if err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode()&0o111 == 0) {
+		return "", false
+	}
+	return filepath.Clean(program), runtime.GOOS != "windows" || strings.EqualFold(filepath.Ext(program), ".exe")
 }
 
 func gitCheck(ctx context.Context, repo *gitx.Repo, err error) Check {
