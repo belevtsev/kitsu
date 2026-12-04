@@ -25,20 +25,19 @@ version = 1
 func runInit(ctx context.Context, cfg Config, args []string) error {
 	flags := newFlags("init")
 	observe := flags.Bool("observe", false, "")
+	asYAML := flags.Bool("yaml", false, "")
 	p, err := parseArgs(flags, args)
 	if err != nil {
 		return err
 	}
 	if len(p.pos) > 0 || p.dash {
-		return usagef("init takes no arguments; usage: kitsu init [--observe]")
+		return usagef("init takes no arguments; usage: kitsu init [--observe] [--yaml]")
 	}
 	s, err := open(ctx, cfg, true)
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(s.repo.Root, decl.FileName)
-	shared := detectSharedWorkspaceDirs(ctx, s.repo)
-	created, err := createDeclaration(path, shared)
+	name, path, shared, created, err := ensureInitDeclaration(ctx, s.repo, *asYAML)
 	if err != nil {
 		return failf("%v", err)
 	}
@@ -54,12 +53,12 @@ func runInit(ctx context.Context, cfg Config, args []string) error {
 		return failf("the mode cannot be written to %s: %v", s.store.Dir, err)
 	}
 	if created {
-		fmt.Fprintf(cfg.Out, "created %s with no checks\n", decl.FileName)
+		fmt.Fprintf(cfg.Out, "created %s with no checks\n", name)
 		if len(shared) > 0 {
 			fmt.Fprintf(cfg.Out, "shared ignored workspace dependencies: %s\n", strings.Join(shared, ", "))
 		}
 	} else {
-		fmt.Fprintf(cfg.Out, "%s is kept as it is\n", decl.FileName)
+		fmt.Fprintf(cfg.Out, "%s is kept as it is\n", name)
 	}
 	own := gate.Own(ctx, s.repo)
 	if len(own) > 0 {
@@ -75,7 +74,7 @@ func runInit(ctx context.Context, cfg Config, args []string) error {
 	}
 	next := "next: kitsu add <id> -- <program> [<argument>...], then kitsu run"
 	if data, err := os.ReadFile(path); err == nil && !created {
-		if file, err := decl.Parse(data); err == nil && len(file.Checks) > 0 {
+		if file, err := decl.ParseAuto(name, data); err == nil && len(file.Checks) > 0 {
 			next = "next: kitsu run"
 		}
 	}
@@ -119,6 +118,50 @@ func createDeclaration(path string, shared []string) (created bool, err error) {
 		body += "\n[workspace]\nshare = [" + strings.Join(quoted, ", ") + "]\n"
 	}
 	return true, os.WriteFile(path, []byte(body), 0o644)
+}
+
+func ensureInitDeclaration(ctx context.Context, repo *gitx.Repo, asYAML bool) (name, path string, shared []string, created bool, err error) {
+	src, err := decl.LocateRoot(repo.Root)
+	if err != nil {
+		return "", "", nil, false, err
+	}
+	name = src.Name
+	if name == "" {
+		name = decl.FileName
+		if asYAML {
+			name = decl.YAMLFileName
+		}
+	}
+	path = filepath.Join(repo.Root, name)
+	shared = detectSharedWorkspaceDirs(ctx, repo)
+	if src.Format != decl.FormatNone {
+		return name, path, shared, false, nil
+	}
+	if asYAML {
+		created, err = createYAMLDeclaration(path, shared)
+	} else {
+		created, err = createDeclaration(path, shared)
+	}
+	return name, path, shared, created, err
+}
+
+func createYAMLDeclaration(path string, shared []string) (created bool, err error) {
+	if _, err := os.Lstat(path); err == nil {
+		return false, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	var b strings.Builder
+	b.WriteString("# The checks, workspace, and role settings of this repository.\n")
+	b.WriteString("# Add a check with: kitsu check add <id> -- <program> [<argument>...]\n")
+	b.WriteString("version: 1\n")
+	if len(shared) > 0 {
+		b.WriteString("\nworkspace:\n  share:\n")
+		for _, rel := range shared {
+			fmt.Fprintf(&b, "    - %s\n", rel)
+		}
+	}
+	return true, os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
 // sharedHooks lists the hooks that kitsu neither wrote nor asks the user to

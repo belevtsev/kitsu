@@ -21,10 +21,19 @@ const FileName = "kitsu-roles.toml"
 // WorkflowConfigVersion assigns each repository specialist to one host.
 const WorkflowConfigVersion = 2
 
+// RoleInstructions holds optional repository-supplied role instructions.
+type RoleInstructions struct {
+	Text string
+	File string
+}
+
 // Config holds repository policy and effective role selections.
 type Config struct {
 	// Version identifies the repository schema. Version 1 uses host tables.
 	Version int
+	// Format and SourceName identify whether repository settings came from TOML or YAML.
+	Format     decl.Format
+	SourceName string
 	// Tests are the patterns of the test paths; nil when the file names
 	// none.
 	Tests []string
@@ -33,8 +42,26 @@ type Config struct {
 	Models map[string]map[string]Model
 	// Skills holds selected references by host and role. An absent role inherits
 	// personal choices; an explicit empty list suppresses them.
-	Skills      map[string]map[string][]string
-	assignments map[string]string
+	Skills map[string]map[string][]string
+	// Instructions holds optional inline text and/or repo-relative instructions_file per role.
+	Instructions map[string]RoleInstructions
+	assignments  map[string]string
+}
+
+// ExtraProtectedPaths lists repository-relative files (such as role
+// instructions_file targets) that workers must not modify.
+func (c *Config) ExtraProtectedPaths() []string {
+	if c == nil || len(c.Instructions) == 0 {
+		return nil
+	}
+	var out []string
+	for _, instr := range c.Instructions {
+		if instr.File != "" && !slices.Contains(out, instr.File) {
+			out = append(out, instr.File)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // ConfiguredHost returns the repository's assigned host for a specialist.
@@ -54,16 +81,21 @@ type Problem struct {
 
 // Error lists every broken rule found in the roles file.
 type Error struct {
-	Problems []Problem
+	SourceName string
+	Problems   []Problem
 }
 
 func (e *Error) Error() string {
+	name := e.SourceName
+	if name == "" {
+		name = FileName
+	}
 	lines := make([]string, len(e.Problems))
 	for i, p := range e.Problems {
 		if p.Line > 0 {
-			lines[i] = fmt.Sprintf("%s:%d: %s", FileName, p.Line, p.Text)
+			lines[i] = fmt.Sprintf("%s:%d: %s", name, p.Line, p.Text)
 		} else {
-			lines[i] = fmt.Sprintf("%s: %s", FileName, p.Text)
+			lines[i] = fmt.Sprintf("%s: %s", name, p.Text)
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -95,6 +127,26 @@ func load(root string, fallback []byte) (*Config, error) {
 	personal, err := LoadPersonal()
 	if err != nil || root == "" {
 		return personal, err
+	}
+	src, err := decl.LocateRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	if src.Format == decl.FormatYAML {
+		repository, err := ParseYAML(src.Name, src.Data)
+		if err != nil {
+			return nil, err
+		}
+		if repository.Version != WorkflowConfigVersion && len(fallback) > 0 {
+			fb, err := Parse(fallback)
+			if err != nil {
+				return nil, err
+			}
+			fb.Format, fb.SourceName, fb.Tests = repository.Format, repository.SourceName, repository.Tests
+			repository = fb
+		}
+		mergeSkills(personal, repository)
+		return repository, nil
 	}
 	data, err := os.ReadFile(filepath.Join(root, FileName))
 	if errors.Is(err, fs.ErrNotExist) {

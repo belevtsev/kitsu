@@ -72,7 +72,7 @@ var defaults = []Role{
 	},
 	{
 		ID: "developer", Job: "Writes the code that makes the tests pass, within the design.",
-		Writes: "outside kitsu.toml, kitsu-roles.toml, kitsu-advisers.toml and openspec/; tests: add only",
+		Writes: "outside kitsu.toml, kitsu.yaml, kitsu-roles.toml, kitsu-advisers.toml and openspec/; tests: add only",
 		Models: implementing, Tools: building,
 	},
 	{
@@ -173,18 +173,24 @@ func ChangeFolder(task string) string { return "openspec/changes/" + task + "/" 
 // Check compares what changed with what the role may change. tests are the
 // test path patterns of kitsu-roles.toml; task may be empty.
 func Check(role string, changes []gitx.Change, tests []string, task string) ([]Violation, error) {
+	return CheckWithProtected(role, changes, tests, task, nil)
+}
+
+// CheckWithProtected also treats repository-relative paths in extraProtected
+// (such as role instructions files or custom host config paths) as protected.
+func CheckWithProtected(role string, changes []gitx.Change, tests []string, task string, extraProtected []string) ([]Violation, error) {
 	allowed, err := limit(role, tests, task)
 	if err != nil {
 		return nil, err
 	}
-	return check(changes, allowed), nil
+	return check(changes, allowed, extraProtected), nil
 }
 
-func check(changes []gitx.Change, allowed func(gitx.Change) string) []Violation {
+func check(changes []gitx.Change, allowed func(gitx.Change) string, extraProtected []string) []Violation {
 	var out []Violation
 	for _, change := range changes {
 		why := allowed(change)
-		if ProtectedWorkflowPath(change.Path) {
+		if ProtectedWorkflowPath(change.Path) || matchesExtraProtected(change.Path, extraProtected) {
 			why = "workers may not change workflow, host, or Git control files"
 		}
 		if why != "" {
@@ -192,6 +198,17 @@ func check(changes []gitx.Change, allowed func(gitx.Change) string) []Violation 
 		}
 	}
 	return out
+}
+
+func matchesExtraProtected(path string, extra []string) bool {
+	lower := strings.ToLower(path)
+	for _, p := range extra {
+		p = strings.ToLower(strings.TrimSuffix(p, "/"))
+		if p != "" && (lower == p || strings.HasPrefix(lower, p+"/")) {
+			return true
+		}
+	}
+	return false
 }
 
 // CheckFinalization checks only writes to the current specifications of
@@ -215,7 +232,7 @@ func CheckFinalization(changes []gitx.Change, task string, entries []string) ([]
 			return ""
 		}
 		return "`spec-writer` finalization may change only openspec/specs/<capability>/spec.md for capabilities of the task in the starting tree"
-	}), nil
+	}, nil), nil
 }
 
 // limit gives the rule of one role: a function that returns why a change is
@@ -264,8 +281,8 @@ func limit(role string, tests []string, task string) (func(gitx.Change) string, 
 
 func developerLimit(c gitx.Change, tests []string) string {
 	switch {
-	case c.Path == decl.FileName, c.Path == FileName, c.Path == "kitsu-advisers.toml", strings.HasPrefix(c.Path, "openspec/"):
-		return "`developer` may not change kitsu.toml, kitsu-roles.toml, kitsu-advisers.toml or anything under openspec/"
+	case c.Path == decl.FileName, c.Path == decl.YAMLFileName, c.Path == decl.YMLFileName, c.Path == FileName, c.Path == "kitsu-advisers.toml", strings.HasPrefix(c.Path, "openspec/"):
+		return "`developer` may not change kitsu.toml, kitsu.yaml, kitsu-roles.toml, kitsu-advisers.toml or anything under openspec/"
 	case decl.MatchAny(tests, c.Path) && c.Kind != "added":
 		return "`developer` may add a test and may not change or remove one"
 	}

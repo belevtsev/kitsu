@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/gate"
@@ -43,8 +42,8 @@ func runUninstall(ctx context.Context, cfg Config, args []string) error {
 	} else if statErr == nil {
 		fmt.Fprintf(cfg.Out, "retained check and token records in %s\n", s.store.Dir)
 	}
-	if _, err := os.Stat(filepath.Join(s.repo.Root, decl.FileName)); err == nil {
-		fmt.Fprintf(cfg.Out, "%s is left as it is\n", decl.FileName)
+	if src, err := decl.LocateRoot(s.repo.Root); err == nil && src.Format != decl.FormatNone {
+		fmt.Fprintf(cfg.Out, "%s is left as it is\n", src.Name)
 	}
 	if len(foreign) == 0 {
 		return nil

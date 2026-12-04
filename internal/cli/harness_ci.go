@@ -57,12 +57,12 @@ func importFailedCheck(ctx context.Context, s *session, o harnessOptions) (harne
 }
 
 func approvedCICheck(ctx context.Context, s *session, tree, id string) (decl.Check, string, error) {
-	data, fingerprint, err := checkDeclaration(ctx, s.repo, tree)
+	src, fingerprint, err := checkDeclarationSource(ctx, s.repo, tree)
 	if err != nil {
 		return decl.Check{}, "", err
 	}
 	if fingerprint != undeclaredPolicy {
-		policy, err := decl.Parse(data)
+		policy, err := decl.ParseAuto(src.Name, src.Data)
 		if err != nil {
 			return decl.Check{}, "", err
 		}

@@ -4,6 +4,7 @@ package decl
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -42,11 +43,39 @@ type Workspace struct {
 	Share []string
 }
 
+// PathsSection configures optional repository path patterns in unified YAML.
+type PathsSection struct {
+	Tests []string
+}
+
+// RoleDefaults holds fallback role settings in unified YAML.
+type RoleDefaults struct {
+	Host   string
+	Model  string
+	Effort string
+}
+
+// RoleEntry holds one role's configuration in unified YAML.
+type RoleEntry struct {
+	Host             string
+	Model            string
+	Effort           string
+	Skills           []string
+	Instructions     string
+	InstructionsFile string
+	Line             int
+}
+
 // File is a valid declaration.
 type File struct {
+	Format        Format
+	SourceName    string
 	RequireReview bool
 	Workspace     Workspace
 	Checks        []Check
+	Paths         PathsSection
+	Defaults      RoleDefaults
+	Roles         map[string]RoleEntry
 }
 
 // Check finds a declared check by its id.
@@ -67,16 +96,18 @@ type Problem struct {
 
 // Error lists every broken rule found in a declaration.
 type Error struct {
-	Problems []Problem
+	SourceName string
+	Problems   []Problem
 }
 
 func (e *Error) Error() string {
+	name := cmp.Or(e.SourceName, FileName)
 	lines := make([]string, len(e.Problems))
 	for i, p := range e.Problems {
 		if p.Line > 0 {
-			lines[i] = fmt.Sprintf("%s:%d: %s", FileName, p.Line, p.Text)
+			lines[i] = fmt.Sprintf("%s:%d: %s", name, p.Line, p.Text)
 		} else {
-			lines[i] = fmt.Sprintf("%s: %s", FileName, p.Text)
+			lines[i] = fmt.Sprintf("%s: %s", name, p.Text)
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -140,7 +171,7 @@ func Parse(data []byte) (*File, error) {
 	if len(headers) != len(r.Check) {
 		headers = make([]int, len(r.Check)) // written in another form: lines unknown
 	}
-	file := &File{RequireReview: r.RequireReview}
+	file := &File{Format: FormatTOML, SourceName: FileName, RequireReview: r.RequireReview}
 	if r.Workspace != nil {
 		ws, wsProblems := r.Workspace.workspace(data)
 		file.Workspace = ws
@@ -168,27 +199,29 @@ func Parse(data []byte) (*File, error) {
 }
 
 func (rw rawWorkspace) workspace(data []byte) (Workspace, []Problem) {
-	var ws Workspace
 	if rw.Share == nil {
-		return ws, nil
+		return Workspace{}, nil
 	}
 	list, ok := rw.Share.([]any)
 	if !ok {
-		return ws, []Problem{{Line: keyLine(data, 1, 0, "share"), Text: "`workspace.share` must be a list of relative directory paths"}}
+		return Workspace{}, []Problem{{Line: keyLine(data, 1, 0, "share"), Text: "`workspace.share` must be a list of relative directory paths"}}
 	}
+	return validateWorkspaceShare(list, keyLine(data, 1, 0, "share"))
+}
+
+func validateWorkspaceShare(list []any, line int) (Workspace, []Problem) {
+	var ws Workspace
 	var problems []Problem
 	seen := map[string]bool{}
 	for _, item := range list {
 		rawPath, ok := item.(string)
 		if !ok || rawPath == "" || strings.ContainsAny(rawPath, "\\:\x00\r\n") {
-			problems = append(problems, Problem{Line: keyLine(data, 1, 0, "share"), Text: "`workspace.share` entries must be non-empty relative slash paths"})
+			problems = append(problems, Problem{Line: line, Text: "`workspace.share` entries must be non-empty relative slash paths"})
 			continue
 		}
 		trimmed := strings.TrimSuffix(rawPath, "/")
-		if trimmed == "" || strings.HasPrefix(trimmed, "/") || trimmed == "." || trimmed == ".." ||
-			strings.HasPrefix(trimmed, "../") || strings.Contains(trimmed, "/../") || strings.HasSuffix(trimmed, "/..") ||
-			strings.Contains(trimmed, "//") || trimmed == ".git" || strings.HasPrefix(trimmed, ".git/") || trimmed == FileName {
-			problems = append(problems, Problem{Line: keyLine(data, 1, 0, "share"), Text: fmt.Sprintf("`workspace.share` entry %q must be a clean repository-relative path", Plain(rawPath))})
+		if !cleanRepoPath(trimmed) || trimmed == FileName || trimmed == YAMLFileName || trimmed == YMLFileName || trimmed == RolesFileName {
+			problems = append(problems, Problem{Line: line, Text: fmt.Sprintf("`workspace.share` entry %q must be a clean repository-relative path", Plain(rawPath))})
 			continue
 		}
 		if seen[strings.ToLower(trimmed)] {
@@ -200,6 +233,12 @@ func (rw rawWorkspace) workspace(data []byte) (Workspace, []Problem) {
 	return ws, problems
 }
 
+func cleanRepoPath(trimmed string) bool {
+	return trimmed != "" && !strings.HasPrefix(trimmed, "/") && trimmed != "." && trimmed != ".." &&
+		!strings.HasPrefix(trimmed, "../") && !strings.Contains(trimmed, "/../") && !strings.HasSuffix(trimmed, "/..") &&
+		!strings.Contains(trimmed, "//") && trimmed != ".git" && !strings.HasPrefix(trimmed, ".git/")
+}
+
 // check validates one [[check]] whose header is at line start; the next
 // header is at line end, or 0.
 func (rc rawCheck) check(data []byte, start, end int) (Check, []Problem) {
@@ -208,46 +247,7 @@ func (rc rawCheck) check(data []byte, start, end int) (Check, []Problem) {
 	fail := func(key, format string, args ...any) {
 		problems = append(problems, Problem{Line: keyLine(data, start, end, key), Text: fmt.Sprintf(format, args...)})
 	}
-	switch id, ok := rc.ID.(string); {
-	case rc.ID == nil:
-		fail("", "a check needs an `id`")
-	case !ok || !idPattern.MatchString(id):
-		fail("id", "`id` must match [a-z0-9][a-z0-9_-]{0,39}")
-	case deviceName.MatchString(id):
-		fail("id", "`id` must not be `%s`, which Windows reads as the name of a device", id)
-	default:
-		check.ID = id
-	}
-	run, ok := stringList(rc.Run)
-	switch {
-	case rc.Run == nil:
-		fail("", "a check needs `run`, an array of the program and its arguments")
-	case !ok || len(run) == 0 || run[0] == "":
-		fail("run", "`run` must be an array of strings that begins with a program, such as [\"go\", \"test\", \"./...\"]")
-	default:
-		check.Run = run
-	}
-	if rc.Paths != nil {
-		paths, ok := stringList(rc.Paths)
-		if !ok || len(paths) == 0 {
-			fail("paths", "`paths` must be an array of one or more patterns")
-		}
-		for _, p := range paths {
-			if err := ValidPattern(p); err != nil {
-				fail("paths", "%v", err)
-			}
-		}
-		check.Paths = paths
-	}
-	if rc.Timeout != nil {
-		text, _ := rc.Timeout.(string)
-		d, err := ParseTimeout(text)
-		if err != nil {
-			fail("timeout", "%v", err)
-		}
-		check.Timeout = d
-	}
-	rc.metadata(&check, fail)
+	validateRawCheck(rc, &check, fail)
 	return check, problems
 }
 
