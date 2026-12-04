@@ -13,6 +13,7 @@ import (
 
 	"github.com/belevtsev/kitsu/v3/internal/harness"
 	"github.com/belevtsev/kitsu/v3/internal/localrunner"
+	"github.com/belevtsev/kitsu/v3/internal/shellwords"
 	"github.com/belevtsev/kitsu/v3/internal/workflowrunner"
 )
 
@@ -36,6 +37,8 @@ func workflowCommand() uxCommand {
 			uxOption("from", "source", "load the task request from a Markdown file or public ticket URL"),
 			uxOption("pr", "", "push the verified --branch and open a GitHub pull request with the Kitsu receipt"),
 			uxOption("draft", "", "open the pull request as a draft (implies --pr)"),
+			uxOption("notify", "", "send a desktop notification when the run finishes or pauses"),
+			uxOption("on-done", "command", "run a local command when the run finishes or pauses (receives KITSU_TASK_* env vars)"),
 			requireReviewFlag(),
 			uxOption("retry", "", "retry the current stage after resolving a reported problem"),
 			uxOption("release", "attempt", "reconcile an outstanding attempt with the runner operator’s release authorization"),
@@ -49,10 +52,11 @@ func workflowCommand() uxCommand {
 
 type workflowOptions struct {
 	harnessOptions
-	resume, release, branch, from              string
-	reworkMax                                  int
-	maxTokens                                  int64
-	approveAssertion, local, detach, pr, draft bool
+	resume, release, branch, from, onDone              string
+	onDoneArgv                                         []string
+	reworkMax                                          int
+	maxTokens                                          int64
+	approveAssertion, local, detach, pr, draft, notify bool
 }
 
 func parseWorkflow(args []string) (workflowOptions, error) {
@@ -79,6 +83,8 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	f.StringVar(&o.from, "from", "", "")
 	f.BoolVar(&o.pr, "pr", false, "")
 	f.BoolVar(&o.draft, "draft", false, "")
+	f.BoolVar(&o.notify, "notify", false, "")
+	f.StringVar(&o.onDone, "on-done", "", "")
 	o.bindLimitFlags(f)
 	p, err := parseArgs(f, args)
 	if err != nil {
@@ -88,34 +94,8 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 		return o, err
 	}
 	o.argv = p.rest
-	if o.approveAssertion {
-		return o, usagef("assertions must be in the trusted runner's reviewed policy")
-	}
-	if o.reworkMax < 0 {
-		return o, usagef("--rework-limit must be positive")
-	}
-	if o.maxTokens < 0 {
-		return o, usagef("--max-tokens must be positive")
-	}
-	if o.detach && o.release != "" {
-		return o, usagef("--detach cannot be combined with --release")
-	}
-	if o.draft {
-		o.pr = true
-	}
-	if o.pr && o.branch == "" && o.resume == "" {
-		return o, usagef("--pr requires --branch <name> so Kitsu opens the pull request from an isolated branch")
-	}
-	if o.branch != "" {
-		if o.resume != "" || len(o.includes) > 0 {
-			return o, usagef("--branch starts a fresh worktree and cannot be combined with --resume or --include")
-		}
-		o.local = true
-		set := map[string]bool{}
-		f.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
-		if !set["commit"] && !set["until"] {
-			o.scope.Commit = true
-		}
+	if err := o.validateWorkflowFlags(f); err != nil {
+		return o, err
 	}
 	if o.resume != "" {
 		if err := o.validateResume(f, p); err != nil {
@@ -126,6 +106,46 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	}
 	o.localDefaults(f)
 	return o.openRequest(p)
+}
+
+func (o *workflowOptions) validateWorkflowFlags(f *flag.FlagSet) error {
+	if o.approveAssertion {
+		return usagef("assertions must be in the trusted runner's reviewed policy")
+	}
+	if o.reworkMax < 0 {
+		return usagef("--rework-limit must be positive")
+	}
+	if o.maxTokens < 0 {
+		return usagef("--max-tokens must be positive")
+	}
+	if o.detach && o.release != "" {
+		return usagef("--detach cannot be combined with --release")
+	}
+	if o.draft {
+		o.pr = true
+	}
+	if o.onDone != "" {
+		cmds, ok := shellwords.Split(o.onDone)
+		if !ok || len(cmds) != 1 || len(cmds[0]) == 0 {
+			return usagef("--on-done requires a single executable command without shell operators")
+		}
+		o.onDoneArgv = cmds[0]
+	}
+	if o.pr && o.branch == "" && o.resume == "" {
+		return usagef("--pr requires --branch <name> so Kitsu opens the pull request from an isolated branch")
+	}
+	if o.branch != "" {
+		if o.resume != "" || len(o.includes) > 0 {
+			return usagef("--branch starts a fresh worktree and cannot be combined with --resume or --include")
+		}
+		o.local = true
+		set := map[string]bool{}
+		f.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
+		if !set["commit"] && !set["until"] {
+			o.scope.Commit = true
+		}
+	}
+	return nil
 }
 
 func (o workflowOptions) validateRequestInput(p parsed) error {
@@ -308,6 +328,12 @@ func workflowIntake(ctx context.Context, s *session, o workflowOptions) error {
 		task.Workflow.CreatePR = true
 		task.Workflow.DraftPR = o.draft
 	}
+	if o.notify {
+		task.Workflow.Notify = true
+	}
+	if len(o.onDoneArgv) > 0 {
+		task.Workflow.OnDone = o.onDoneArgv
+	}
 	if err := bindWorkflowIntake(ctx, s, &task, o, roleConfig.Tests); err != nil {
 		return err
 	}
@@ -445,8 +471,10 @@ func finishWorkflowStep(ctx context.Context, s *session, o workflowOptions, step
 		step.prURL = prURL
 	}
 	if err := reportWorkflow(s, o, step); err != nil {
+		sendWorkflowNotifications(ctx, s, o.id, step)
 		return err
 	}
+	sendWorkflowNotifications(ctx, s, o.id, step)
 	if step.view.Next == "done" {
 		autoCleanTaskWorktree(ctx, s, o.id, o.json)
 	}

@@ -75,8 +75,6 @@ func openWorkflowRunner(ctx context.Context, cfg Config, s *session, o workflowO
 		unread = err
 	}
 	switch {
-	case local && o.resume == "" && (o.scope.Entry == "plan" || o.scope.Entry == "tests"):
-		return nil, errors.New("a local run starts no architect and no test writer yet. Leave --entry out to start at the developer, or enter at review or verify")
 	case local && os.Getenv("CODEX_SANDBOX")+os.Getenv("CODEX_SANDBOX_NETWORK_DISABLED") != "":
 		// Codex sets these for the commands of a chat. There Kitsu cannot
 		// write the records of a task, and an agent cannot sign in.
@@ -128,10 +126,14 @@ func openLocalRunner(ctx context.Context, s *session, pinned string) (workflowru
 	if err != nil {
 		return nil, err
 	}
-	policy := workflowrunner.Policy{Declaration: fingerprint, TestPaths: config.Tests}
+	testPaths := config.Tests
+	if len(testPaths) == 0 {
+		testPaths = []string{"**/*_test.*", "**/test/**", "**/tests/**"}
+	}
+	policy := workflowrunner.Policy{Declaration: fingerprint, TestPaths: testPaths}
 	limits := map[string]time.Duration{}
 	for _, check := range file.Checks {
-		policy.Checks = append(policy.Checks, workflowrunner.Check{ID: check.ID, Argv: check.Run})
+		policy.Checks = append(policy.Checks, workflowrunner.Check{ID: check.ID, Argv: check.Run, TestID: check.ID})
 		limits[check.ID] = check.Timeout
 	}
 	r, err := localrunner.Open(ctx, s.repo.Root, policy, limits)
@@ -197,7 +199,7 @@ func (o *workflowOptions) localDefaults(f *flag.FlagSet) {
 		o.scope.Until = "deliver"
 	}
 	if !set["require-review"] {
-		o.scope.RequireReview = o.scope.Entry == "implement" && o.scope.Until != "plan" && o.scope.Until != "implement"
+		o.scope.RequireReview = (o.scope.Entry == "plan" || o.scope.Entry == "tests" || o.scope.Entry == "implement") && o.scope.Until != "plan" && o.scope.Until != "implement"
 	}
 	if o.reviews == 0 {
 		o.reviews = 3
@@ -317,9 +319,17 @@ func localStages(t *harness.Task, checks []workflowrunner.Check, required bool) 
 	}
 	scope, stages := t.Scope, []string{}
 	review := required || scope.RequireReview || scope.Entry == "review" || scope.Until == "review"
-	if scope.Entry == "implement" {
+	switch scope.Entry {
+	case "plan":
+		stages = append(stages, agent("architect"))
+		if scope.Until != "plan" {
+			stages = append(stages, agent("quality-engineer"), agent("developer"))
+		}
+	case "tests":
+		stages = append(stages, agent("quality-engineer"), agent("developer"))
+	case "implement":
 		stages = append(stages, agent("developer"))
-	} else if scope.Entry == "review" {
+	case "review":
 		stages, review = append(stages, agent("reviewer")), false
 	}
 	if scope.Until == "verify" || scope.Until == "deliver" {

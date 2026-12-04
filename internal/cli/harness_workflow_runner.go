@@ -44,7 +44,7 @@ func checkWorkflowAttemptPreflight(ctx context.Context, s *session, t *harness.T
 	if err := checkHarnessPolicy(ctx, s, t, v.Candidate.Tree); err != nil {
 		return blockedWorkflowStep(step, err.Error()), true
 	}
-	if role == "quality-engineer" && len(w.TestPolicy) == 0 || role == "developer" && len(s.workflowRunner.Offer().Policy.CodePaths) == 0 && !t.Direct() {
+	if role == "quality-engineer" && len(w.TestPolicy) == 0 || role == "developer" && len(s.workflowRunner.Offer().Policy.CodePaths) == 0 && !t.Direct() && w.Profile != localrunner.Profile {
 		return blockedWorkflowStep(step, "The runner policy must approve this role's writable paths."), true
 	}
 	return step, false

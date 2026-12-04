@@ -124,17 +124,67 @@ func TestLocalRunRefusesAWorkerThatChangesProtectedPaths(t *testing.T) {
 	}
 }
 
-func TestLocalRunStartsNoArchitectAndNoTestWriter(t *testing.T) {
-	r := localRunRepo(t, kitsutest.Demo(t))
-	calls := scriptHosts(t, r, nil)
-	for _, entry := range []string{"plan", "tests"} {
-		got := r.Kitsu("task", "run", "--local", "Fix the demo", "--id", "planned", "--entry", entry)
-		if got.Code != 1 || !strings.Contains(got.Output(), "no architect and no test writer yet") {
-			t.Fatalf("a run that starts at %s was not refused, exit %d:\n%s", entry, got.Code, got.Output())
-		}
+func TestLocalRunSupportsArchitectTestWriterAndOnDoneHook(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script on-done hook")
 	}
-	if show := r.Kitsu("task", "show", "planned"); show.Code == 0 || len(calls("codex"))+len(calls("claude")) != 0 {
-		t.Fatalf("the refused run saved a task or started a host:\n%s", show.Output())
+	r := kitsutest.Demo(t)
+	r.Write("unit.sh", "#!/bin/sh\ngrep -q hello src/app.txt\n")
+	r.Write("kitsu-roles.toml", localRunRoles+"[paths]\ntests = [\"tests/**\"]\n")
+	r.Git("add", "-A")
+	r.Git("commit", "-qm", "Prepare planned local run")
+	r.Setenv("LOCALAPPDATA", r.Home+"/cache")
+	approveCIRepo(t, r)
+
+	hookOut := filepath.Join(t.TempDir(), "hook.env")
+	hookScript := filepath.Join(t.TempDir(), "on-done.sh")
+	if err := os.WriteFile(hookScript, []byte("#!/bin/sh\nprintf '%s|%s|%s\\n' \"$KITSU_TASK_ID\" \"$KITSU_TASK_STATUS\" \"$KITSU_TASK_TOKENS\" > "+hookOut+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	plan := map[string]any{
+		"status": "complete",
+		"note":   "Plan greeting update.",
+		"plan": map[string]any{
+			"code_paths": []string{"src/app.txt"},
+			"test_paths": []string{"tests/greet.txt"},
+			"baseline":   "fail",
+			"shared":     []any{},
+		},
+	}
+	qe := map[string]any{
+		"status": "complete",
+		"note":   "Added greeting test spec.",
+		"assertion": map[string]any{
+			"argv":    []string{"sh", "unit.sh"},
+			"expect":  "src/app.txt contains hello",
+			"test_id": "unit",
+		},
+	}
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"codex": {
+			{Result: plan},
+			{Write: map[string]string{"src/app.txt": "hello\n"}, Result: completed},
+		},
+		"claude": {
+			{Write: map[string]string{"tests/greet.txt": "expect hello\n"}, Result: qe},
+			{Diff: true, Result: approved},
+		},
+	})
+
+	got := r.Kitsu("work", "Add hello to app", "--id", "planned", "--entry", "plan", "--on-done", hookScript)
+	if got.Code != 0 || !strings.Contains(got.Output(), "next done") {
+		t.Fatalf("planned local run failed, exit %d:\n%s", got.Code, got.Output())
+	}
+	if len(calls("codex")) != 2 || len(calls("claude")) != 2 {
+		t.Fatalf("want 2 codex (architect+developer) and 2 claude (qe+reviewer) calls, got %d and %d", len(calls("codex")), len(calls("claude")))
+	}
+	if r.Read("src/app.txt") != "hello\n" || r.Read("tests/greet.txt") != "expect hello\n" {
+		t.Fatalf("expected planned edits imported: app=%q test=%q", r.Read("src/app.txt"), r.Read("tests/greet.txt"))
+	}
+	hookData, err := os.ReadFile(hookOut)
+	if err != nil || !strings.HasPrefix(strings.TrimSpace(string(hookData)), "planned|done|440") {
+		t.Fatalf("--on-done hook did not record expected env: %q (err=%v)", string(hookData), err)
 	}
 }
 

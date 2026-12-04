@@ -62,7 +62,7 @@ func TestALocalRunStartsAtTheDeveloperAndEndsAfterAReview(t *testing.T) {
 		{args: "--local --require-review=false --review-limit 5", entry: "implement", until: "verify", reviews: 5},
 		{args: "--local --entry verify", entry: "verify", until: "verify", reviews: 3},
 		{args: "--local --entry review --until review", entry: "review", until: "review", reviews: 3},
-		{args: "--local --entry plan", entry: "plan", until: "verify", reviews: 3},
+		{args: "--local --entry plan", entry: "plan", until: "verify", review: true, reviews: 3},
 		{args: "", entry: "plan", until: "verify"},
 	} {
 		o, err := parseWorkflow(append(strings.Fields(c.args), "Fix the demo"))
