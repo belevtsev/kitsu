@@ -88,7 +88,7 @@ func TestUXCompletionCallbackProtocolAndWordbreaks(t *testing.T) {
 		{args: []string{"--format", "lines", "--", "role", "text", "co"}, want: "coordinator\n"},
 		{args: []string{"--format", "lines", "--words-base64", encoded}, want: "coordinator\n"},
 		{args: []string{"--shell", "bash", "--format", "lines", "--line", "kitsu role set --host=co", "--word", "co"}, want: "codex\n"},
-		{args: []string{"--shell", "bash", "--format", "lines", "--line", "kitsu role set --host=", "--word", ""}, want: "claude\ncodex\n"},
+		{args: []string{"--shell", "bash", "--format", "lines", "--line", "kitsu role set --host=", "--word", ""}, want: "agy\nclaude\ncodex\n"},
 		{args: []string{"--shell", "unknown", "--", ""}},
 		{args: []string{"--format", "unknown", "--", ""}},
 		{args: []string{"--unexpected", "value", "--", ""}},

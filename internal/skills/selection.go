@@ -97,7 +97,7 @@ func RecordSelection(root, task, workflow, host, role string, entries []Entry) (
 func (s selection) validate() error {
 	roles := ",coordinator,lookup,spec-writer,architect,quality-engineer,developer,reviewer,git,"
 	if s.Version != 1 || !validTask(s.Task) || (s.Workflow != "full" && s.Workflow != "small") ||
-		(s.Host != "codex" && s.Host != "claude") || s.Role == "" || strings.Contains(s.Role, ",") ||
+		!validSkillHost(s.Host) || s.Role == "" || strings.Contains(s.Role, ",") ||
 		!strings.Contains(roles, ","+s.Role+",") || s.LoadStatus != "unverified" || s.Skills == nil || len(s.Skills) > 64 {
 		return errors.New("invalid skill selection version, task, workflow, host, role, or loading status")
 	}

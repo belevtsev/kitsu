@@ -589,6 +589,41 @@ func TestInspectOptionalGitGate(t *testing.T) {
 	}
 }
 
+func TestInspectAgyReadiness(t *testing.T) {
+	f := newFixture(t, "codex")
+	name := "agy"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	f.write(filepath.Join(f.bin, name), "#!/bin/sh\nprintf executed > '"+filepath.ToSlash(filepath.Join(f.base, "executed"))+"'\n", 0o755)
+	report, err := inspect(context.Background(), Options{Host: "agy", Dir: f.dir, Version: "test"}, f.system)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.Ready || report.Host != "agy" || !filepath.IsAbs(report.HostExecutable) {
+		t.Fatalf("agy readiness report not ready: %+v", report)
+	}
+	for _, id := range []string{"host_cli", "plugin"} {
+		if check := checkByID(t, report, id); check.Status != "pass" {
+			t.Errorf("%s = %+v", id, check)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(f.base, "executed")); !os.IsNotExist(err) {
+		t.Fatalf("agy CLI was executed during read-only inspection: %v", err)
+	}
+	if err := os.Remove(filepath.Join(f.bin, name)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", f.bin)
+	missingReport, err := inspect(context.Background(), Options{Host: "agy", Dir: f.dir, Version: "test"}, f.system)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missingReport.Ready || checkByID(t, missingReport, "host_cli").Status != "fail" {
+		t.Fatalf("missing agy binary reported ready: %+v", missingReport)
+	}
+}
+
 func snapshot(t *testing.T, root string) string {
 	t.Helper()
 	var result strings.Builder

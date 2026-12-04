@@ -18,9 +18,9 @@ import (
 )
 
 // TestMain lets this test program stand in for a coding host. A copy of it
-// that is named codex or claude plays the next turn written beside it.
+// that is named codex, claude, or agy plays the next turn written beside it.
 func TestMain(m *testing.M) {
-	if name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe"); name == "codex" || name == "claude" {
+	if name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe"); name == "codex" || name == "claude" || name == "agy" {
 		os.Exit(playHost(name))
 	}
 	os.Exit(m.Run())
@@ -58,7 +58,7 @@ func scriptHosts(t *testing.T, r *kitsutest.Repo, turns map[string][]hostTurn) f
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for _, host := range []string{"codex", "claude"} {
+	for _, host := range []string{"codex", "claude", "agy"} {
 		name, script := host, turns[host]
 		if runtime.GOOS == "windows" {
 			name += ".exe"
@@ -108,7 +108,19 @@ func playHost(host string) int {
 	}
 	turn := turns[n]
 	prompt, _ := io.ReadAll(bufio.NewReader(os.Stdin))
-	call := hostCall{Args: os.Args[1:], Prompt: string(prompt)}
+	promptText := string(prompt)
+	if host == "agy" {
+		var envelope struct {
+			Event   string `json:"event"`
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(prompt, &envelope) == nil && envelope.Event == "user" {
+			promptText = envelope.Message.Content
+		}
+	}
+	call := hostCall{Args: os.Args[1:], Prompt: promptText}
 	call.Dir, _ = os.Getwd()
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
@@ -148,6 +160,15 @@ func playHost(host string) int {
 		model := "claude-" + os.Args[slices.Index(os.Args, "--model")+1] + "-scripted"
 		fmt.Printf(`{"type":"system","subtype":"init","session_id":%q,"model":%q}`+"\n", session, model)
 		fmt.Printf(`{"type":"result","subtype":"success","is_error":false,"session_id":%q,"structured_output":%s,"usage":%s}`+"\n", session, result, usage)
+		return 0
+	}
+	if host == "agy" {
+		model := "gemini-4-neon-high"
+		if i := slices.Index(os.Args, "--model"); i >= 0 && i+1 < len(os.Args) {
+			model = os.Args[i+1]
+		}
+		fmt.Printf(`{"event":"init","conversation_id":%q,"init":{"model":%q}}`+"\n", session, model)
+		fmt.Printf(`{"event":"result","result":{"conversation_id":%q,"status":"SUCCESS","structured_output":%s,"usage":{"input_tokens":100,"cache_read_tokens":20,"output_tokens":10,"thinking_tokens":5}}}`+"\n", session, result)
 		return 0
 	}
 	fmt.Printf(`{"type":"thread.started","thread_id":%q}`+"\n", session)

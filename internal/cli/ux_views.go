@@ -74,7 +74,7 @@ func runUXRoleShow(ctx context.Context, cfg Config, args []string) error {
 		}
 	}
 	if options.host != "" && !slices.Contains(roles.Hosts, options.host) {
-		return usagef("--host must be codex or claude")
+		return usagef("--host must be codex, claude, or agy")
 	}
 	if options.json {
 		models, boundSkills := selected.Models, roleSkills(config, id)
@@ -96,7 +96,7 @@ func runUXRoleShow(ctx context.Context, cfg Config, args []string) error {
 			continue
 		}
 		model := selected.Models[host]
-		writeRoleLine(cfg.Out, fmt.Sprintf("%s: %s, reasoning %s", host, model.Model, model.Effort))
+		writeRoleLine(cfg.Out, fmt.Sprintf("%s: %s, reasoning %s", host, roleModelText(model.Model), model.Effort))
 		writeRoleLine(cfg.Out, "  Skills: "+skillListText(selectedSkills(config, host, id)))
 	}
 	return nil
@@ -115,7 +115,7 @@ func printConfiguredRole(cfg Config, config *roles.Config, id string, options ux
 			return printJSON(cfg, view)
 		}
 		fmt.Fprintf(cfg.Out, "%s: %s\nMay change: %s\n", id, view.Job, view.Writes)
-		writeRoleLine(cfg.Out, fmt.Sprintf("%s: %s, reasoning %s", view.Host, view.Model.Model, roleEffortText(view.Effort)))
+		writeRoleLine(cfg.Out, fmt.Sprintf("%s: %s, reasoning %s", view.Host, roleModelText(view.Model.Model), roleEffortText(view.Effort)))
 		writeRoleLine(cfg.Out, "  Skills: "+skillListText(view.Skills))
 		return nil
 	}

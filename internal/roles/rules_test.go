@@ -85,3 +85,23 @@ func TestObservedModelMatchesClaudeContextSuffix(t *testing.T) {
 		t.Error("did not expect sonnet to match opus")
 	}
 }
+
+func TestAgyRoleDefaultsAndProtectedPaths(t *testing.T) {
+	if !HostConfigurationPath(".gemini/antigravity/rules.md") {
+		t.Error("expected .gemini paths to be protected host configuration")
+	}
+	cfg, err := Parse(WorkflowTemplate("agy"))
+	if err != nil {
+		t.Fatalf("Parse(WorkflowTemplate(agy)): %v", err)
+	}
+	for _, r := range All(nil) {
+		if r.Models["agy"].Effort == "" {
+			t.Errorf("role %s missing default agy effort", r.ID)
+		}
+	}
+	for _, r := range All(cfg) {
+		if cfg.ConfiguredHost(r.ID) != "agy" {
+			t.Errorf("role %s host = %q, want agy", r.ID, cfg.ConfiguredHost(r.ID))
+		}
+	}
+}

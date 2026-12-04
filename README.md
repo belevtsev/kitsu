@@ -4,7 +4,7 @@
 
 # Kitsu
 
-**Coordinate Codex and Claude Code from a ticket to a verified change.**
+**Coordinate Codex, Claude Code, and Antigravity CLI from a ticket to a verified change.**
 
 Give Kitsu a prompt, a Markdown spec, or a public issue URL. Run `kitsu work "Fix CSV quoting" --branch feat/csv --detach --pr` to execute locally in an isolated Git worktree with automatic retries, scoped tool permissions, token circuit breakers, independent review, and auto-cleaned worktrees — or queue multiple tasks overnight with `kitsu queue add` and `kitsu queue run --concurrency 2`. [See Codex and Claude Code work on one task](#how-kitsu-works)
 
@@ -20,6 +20,7 @@ Install the Kitsu CLI and matching plugin for the host you use. On Windows, use 
 | --- | --- | --- |
 | **Codex** | [Install for Codex](#install-for-codex) | [Start](#quick-start) · [Resume](#resume-later) · [Prompt examples](#codex-chat-examples) |
 | **Claude Code** | [Install for Claude Code](#install-for-claude-code) | [Start](#first-task-in-claude-code) · [Resume](#resume-in-claude-code) · [Prompt examples](#claude-code-chat-examples) |
+| **Antigravity CLI (`agy`)** | No plugin needed (`kitsu agent check --host agy`) | Headless local orchestration via `kitsu work` and `kitsu role set <role> --host agy` |
 
 The release installers follow the latest published tag. For commands listed under **Unreleased**, use a matching CLI and plugin from CI. [Install a CI build](docs/release-install.md#install-a-ci-artifact-before-publication) · [Changelog](CHANGELOG.md#unreleased)
 
@@ -251,6 +252,7 @@ Role settings and the supervised workflow come with the `kitsu-team` plugin. The
 kitsu role init
 kitsu role set architect --host codex --model gpt-6.1-sol --reasoning max
 kitsu role set developer --host claude --model sonnet --reasoning high
+kitsu role set reviewer --host agy --reasoning high
 kitsu role list
 ```
 

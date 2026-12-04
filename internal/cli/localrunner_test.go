@@ -41,6 +41,9 @@ func TestALocalRunWithoutARolesFilePutsTheReviewerOnTheOtherInstalledHost(t *tes
 		{"codex", []string{"claude", "codex"}, "codex", "claude"},
 		{"codex", []string{"claude"}, "claude", "claude"}, // the preferred host is gone
 		{"", []string{"codex"}, "codex", "codex"},
+		{"agy", []string{"claude", "codex", "agy"}, "agy", "claude"},
+		{"", []string{"claude", "agy"}, "claude", "agy"},
+		{"", []string{"agy"}, "agy", "agy"},
 		{"claude", nil, "", ""},
 	} {
 		if developer, reviewer := localHosts(c.preferred, c.installed); developer != c.developer || reviewer != c.reviewer {

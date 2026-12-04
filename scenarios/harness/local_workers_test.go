@@ -640,3 +640,76 @@ func TestLocalWorkFromMarkdownAndQueueBatch(t *testing.T) {
 		t.Fatalf("second queue run failed (exit %d):\n%s", rest.Code, rest.Output())
 	}
 }
+
+func TestLocalWorkRunsMixedAgyDeveloperAndClaudeReviewer(t *testing.T) {
+	r := kitsutest.Demo(t)
+	r.Write(".gemini/antigravity/skills/greet-agy/SKILL.md", "---\nname: greet-agy\ndescription: Format greetings for agy.\n---\nAlways greet warmly.\n")
+	r.Write("kitsu-roles.toml", `version = 2
+
+[roles.lookup]
+host = "agy"
+
+[roles.spec-writer]
+host = "agy"
+
+[roles.architect]
+host = "agy"
+
+[roles.quality-engineer]
+host = "agy"
+
+[roles.developer]
+host = "agy"
+skills = ["greet-agy"]
+
+[roles.reviewer]
+host = "claude"
+`)
+	r.Git("add", "-A")
+	r.Git("commit", "-qm", "Configure agy developer and claude reviewer")
+	r.Setenv("LOCALAPPDATA", r.Home+"/cache")
+	r.Setenv("GEMINI_API_KEY", "test-gemini-key")
+	r.Setenv("GITHUB_TOKEN", "should-not-leak")
+	approveCIRepo(t, r)
+
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"agy":    {{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed}},
+		"claude": {{Diff: true, Result: approved}},
+	})
+	got := r.Kitsu("work", "Add a warm greeting", "--id", "agy-greeting")
+	if got.Code != 0 || !strings.Contains(got.Output(), "next done") {
+		t.Fatalf("agy local run failed, exit %d:\n%s", got.Code, got.Output())
+	}
+	if r.Read("src/hello.txt") != "hello\n" {
+		t.Fatalf("agy developer edit not imported: %q", r.Read("src/hello.txt"))
+	}
+	if !strings.Contains(got.Stdout, "developer on agy") {
+		t.Errorf("usage table did not report developer on agy:\n%s", got.Stdout)
+	}
+	dev := calls("agy")
+	if len(dev) != 1 || len(calls("claude")) != 1 {
+		t.Fatalf("want 1 agy developer and 1 claude reviewer call, got %d and %d", len(dev), len(calls("claude")))
+	}
+	args := strings.Join(dev[0].Args, " ")
+	for _, flag := range []string{"--input-format stream-json", "--output-format stream-json", "--disable-slash-commands", "--sandbox", "--mode accept-edits", "--settings", "--json-schema"} {
+		if !strings.Contains(args, flag) {
+			t.Errorf("agy developer args missing %q: %s", flag, args)
+		}
+	}
+	if !strings.Contains(dev[0].Prompt, "Always greet warmly.") {
+		t.Errorf("agy developer did not receive selected skill:\n%s", dev[0].Prompt)
+	}
+	envNames := strings.ToUpper(strings.Join(dev[0].Env, " "))
+	if !strings.Contains(envNames, "GEMINI_API_KEY") || strings.Contains(envNames, "GITHUB_TOKEN") {
+		t.Errorf("unexpected agy worker environment: %v", dev[0].Env)
+	}
+
+	// Protected .gemini host configuration changes by a worker must be refused.
+	calls2 := scriptHosts(t, r, map[string][]hostTurn{
+		"agy": {{Write: map[string]string{".gemini/settings.json": `{"permissions":{"allow":["*"]}}`}, Result: completed}},
+	})
+	refused := r.Kitsu("work", "Touch gemini config", "--id", "agy-protected")
+	if refused.Code == 0 || !strings.Contains(refused.Output(), "invalid or protected path") || len(calls2("agy")) != 1 {
+		t.Fatalf("change to .gemini/ was not refused, exit %d:\n%s", refused.Code, refused.Output())
+	}
+}

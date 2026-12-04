@@ -131,7 +131,7 @@ usage: kitsu agent check [options]
 Check local CLI, plugin, task skill and hooks without executing the host.
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --json                   print machine-readable JSON without prompts or
                            styling
   --help, -h               show this command's help without executing it
@@ -814,7 +814,7 @@ Arguments:
   <task>             task name: lowercase words joined by hyphens
 
 Options:
-  --host <codex|claude>    host if the repository does not configure this role
+  --host <codex|claude|agy> host if the repository does not configure this role
   --role <role>            required specialist role
   --stage <stage>          required explicit worker stage
   --round <number>         required positive worker round
@@ -848,7 +848,7 @@ Arguments:
   <task>             task name: lowercase words joined by hyphens
 
 Options:
-  --host <codex|claude>    host if the repository does not configure this role
+  --host <codex|claude|agy> host if the repository does not configure this role
   --role <role>            required specialist role
   --stage <stage>          required explicit stage
   --round <number>         required positive worker round
@@ -1073,7 +1073,7 @@ usage: kitsu role list [options]
 List role models, reasoning and skills.
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --task <task>            task whose saved records to use
   --json                   print machine-readable JSON without prompts or
                            styling
@@ -1104,7 +1104,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --task <task>            task whose saved records to use
   --json                   print machine-readable JSON without prompts or
                            styling
@@ -1132,7 +1132,7 @@ usage: kitsu role init [options]
 Create repository role assignments from your installed host or --host.
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --json                   print machine-readable JSON without prompts or
                            styling
   --help, -h               show this command's help without executing it
@@ -1159,7 +1159,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --model <model>          set the exact host model id; availability depends on
                            your account
   --reasoning <effort>     set reasoning effort; omitted fields stay unchanged
@@ -1198,7 +1198,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --global                 edit personal settings instead of repository
                            settings; role settings permit skills only
   --root <directory>       include an original skill directory or collection;
@@ -1232,7 +1232,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --global                 edit personal settings instead of repository
                            settings; role settings permit skills only
   --json                   print machine-readable JSON without prompts or
@@ -1315,7 +1315,7 @@ usage: kitsu skill list [options]
 Discover original host skills without executing them.
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --root <directory>       include an original skill directory or collection;
                            repeatable
   --json                   print machine-readable JSON without prompts or
@@ -1347,7 +1347,7 @@ Arguments:
   <skill>            catalog id, unique skill name, or original absolute path
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --root <directory>       include an original skill directory or collection;
                            repeatable
   --json                   print machine-readable JSON without prompts or
@@ -1379,7 +1379,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --root <directory>       include an original skill directory or collection;
                            repeatable
   --task <task>            task whose saved records to use
@@ -1414,7 +1414,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --role <role>            role receiving skill selections
   --root <directory>       include an original skill directory or collection;
                            repeatable
@@ -1450,7 +1450,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --role <role>            role receiving skill selections
   --root <directory>       include an original skill directory or collection;
                            repeatable
@@ -1485,7 +1485,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --role <role>            role receiving skill selections
   --root <directory>       include an original skill directory or collection;
                            repeatable
@@ -1520,7 +1520,7 @@ Arguments:
   <role>             specialist role id, or coordinator where supported
 
 Options:
-  --host <codex|claude>    override the saved CLI host preference
+  --host <codex|claude|agy> override the saved CLI host preference
   --role <role>            role receiving skill selections
   --root <directory>       include an original skill directory or collection;
                            repeatable
@@ -1917,7 +1917,7 @@ Manage CLI host preferences: set.
 
 Arguments:
   <key>              CLI preference key; currently host
-  <value>            preference value; host accepts codex or claude
+  <value>            preference value; host accepts codex, claude or agy
 
 Options:
   --json                   print machine-readable JSON without prompts or
@@ -2059,11 +2059,11 @@ Existing spellings retain their original argument rules. Nested help names their
 ### kitsu roles
 
 ```text
-usage: kitsu roles [--host claude|codex] [--task <task>] [--json] | set <role> --host claude|codex [--model <model>] [--reasoning <effort>] [--skills <references>] [--global] [--root <directory>] [--json] | reset <role> --host claude|codex [--global] [--json] | check <role> --from <tree> [--task <task>] [--finalize] | text <role>
+usage: kitsu roles [--host claude|codex|agy] [--task <task>] [--json] | set <role> --host claude|codex|agy [--model <model>] [--reasoning <effort>] [--skills <references>] [--global] [--root <directory>] [--json] | reset <role> --host claude|codex|agy [--global] [--json] | check <role> --from <tree> [--task <task>] [--finalize] | text <role>
 
 Print or configure role models, reasoning and skills, check writes, or print instructions.
 
-  --host claude|codex         select a host; required with set and reset
+  --host claude|codex|agy     select a host; required with set and reset
   --json                      print the roles as one JSON object
   set <role>                  save model, reasoning, and/or skill overrides in kitsu-roles.toml
   --model <model>             with set: change only this role's model for the selected host
@@ -2081,17 +2081,17 @@ Print or configure role models, reasoning and skills, check writes, or print ins
 ### kitsu skills
 
 ```text
-usage: kitsu skills list --host claude|codex [--root <directory>] [--json] | resolve <role> --host claude|codex [--task <task>] [--workflow full|small] [--root <directory>] [--json]
+usage: kitsu skills list --host claude|codex|agy [--root <directory>] [--json] | resolve <role> --host claude|codex|agy [--task <task>] [--workflow full|small] [--root <directory>] [--json]
 
 List existing host skills or resolve a role's selection without executing skills.
 
-  list                   print existing host skill metadata and discovery warnings
-  resolve <role>         resolve configured skill references for this role, including coordinator
-  --host claude|codex    select the native host inventory; required
-  --root <directory>     add an explicit skill collection or directory with SKILL.md; repeat for more
-  --task <task>          with resolve: record the selection for this task; without it, read only
-  --workflow full|small  with resolve and --task: select the receipt location; defaults to full
-  --json                 print metadata or resolved sources as one JSON object; loading remains unverified
+  list                     print existing host skill metadata and discovery warnings
+  resolve <role>           resolve configured skill references for this role, including coordinator
+  --host claude|codex|agy  select the native host inventory; required
+  --root <directory>       add an explicit skill collection or directory with SKILL.md; repeat for more
+  --task <task>            with resolve: record the selection for this task; without it, read only
+  --workflow full|small    with resolve and --task: select the receipt location; defaults to full
+  --json                   print metadata or resolved sources as one JSON object; loading remains unverified
 ```
 
 ### kitsu change

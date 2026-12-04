@@ -68,7 +68,7 @@ func editWorkflowSelection(data []byte, config *Config, host, role string, model
 		}
 	}
 	if !slices.Contains(Hosts, host) {
-		return nil, fmt.Errorf("%s host must be codex or claude", role)
+		return nil, fmt.Errorf("%s host must be codex, claude, or agy", role)
 	}
 	path := []string{"roles", role, "host"}
 	hostChanged := config.ConfiguredHost(role) != host

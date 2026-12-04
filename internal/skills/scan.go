@@ -34,8 +34,8 @@ func Discover(root, host string) (Catalog, error) {
 // DiscoverWithRoots also reads explicit skill collections or individual skill
 // directories. These sources do not imply host installation or enabled state.
 func DiscoverWithRoots(root, host string, extraRoots []string) (Catalog, error) {
-	if host != "codex" && host != "claude" {
-		return Catalog{}, fmt.Errorf("unknown skill host %q; use codex or claude", host)
+	if !validSkillHost(host) {
+		return Catalog{}, fmt.Errorf("unknown skill host %q; use codex, claude, or agy", host)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

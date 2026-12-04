@@ -20,7 +20,7 @@ func runRoleInit(ctx context.Context, cfg Config, args []string) error {
 		return err
 	}
 	if len(p.pos) != 0 || p.dash || uxFlagSet(flags, "host") && !uxValidHost(*host) {
-		return usagef("usage: kitsu role init [--host codex|claude] [--json]")
+		return usagef("usage: kitsu role init [--host codex|claude|agy] [--json]")
 	}
 	_, path, lock, err := uxRoleDestination(ctx, cfg, false)
 	if err != nil {
@@ -39,7 +39,7 @@ func runRoleInit(ctx context.Context, cfg Config, args []string) error {
 			return failf("%v", err)
 		}
 		if value == "" {
-			return usagef("choose a default with `kitsu role init --host codex|claude`")
+			return usagef("choose a default with `kitsu role init --host codex|claude|agy`")
 		}
 		*host = value
 	}
@@ -70,7 +70,7 @@ func dailyRoleConfig(root string) (*roles.Config, error) {
 		return config, err
 	}
 	if host == "" {
-		return nil, usagef("create role assignments with `kitsu role init --host codex|claude`")
+		return nil, usagef("create role assignments with `kitsu role init --host codex|claude|agy`")
 	}
 	return roles.LoadWithWorkflowDefault(root, roles.WorkflowTemplate(host))
 }
