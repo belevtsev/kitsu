@@ -447,3 +447,77 @@ func TestGateInitAutoDetectsIgnoredShareDirs(t *testing.T) {
 		t.Fatalf("kitsu.toml missing auto-detected workspace share:\n%s", declText)
 	}
 }
+
+func TestLocalWorkDashboardArchivedReceiptAndPR(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh")
+	}
+	r := localRunRepo(t, kitsutest.Demo(t))
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	r.Git("init", "--bare", "-q", bare)
+	r.Git("remote", "add", "origin", bare)
+
+	// Add a fake `gh` CLI that records arguments and PR body from stdin.
+	ghDir := t.TempDir()
+	ghArgsFile := filepath.Join(ghDir, "gh.args")
+	ghBodyFile := filepath.Join(ghDir, "gh.body")
+	ghScript := "#!/bin/sh\nprintf '%s\\n' \"$*\" > " + ghArgsFile + "\ncat > " + ghBodyFile + "\necho 'https://github.com/example/repo/pull/42'\n"
+	if err := os.WriteFile(filepath.Join(ghDir, "gh"), []byte(ghScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scriptHosts(t, r, map[string][]hostTurn{
+		"codex":  {{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed}},
+		"claude": {{Diff: true, Result: approved}},
+	})
+	curPath := os.Getenv("PATH")
+	for _, kv := range r.Env() {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			curPath = v
+		}
+	}
+	r.Setenv("PATH", ghDir+string(os.PathListSeparator)+curPath)
+
+	// 1. Pause mid-run on --branch + --draft so we can verify dashboard visibility.
+	paused := r.Kitsu("work", "Deliver greeting PR", "--id", "pr-task", "--branch", "feat-pr", "--draft", "--max-tokens", "100", "--json")
+	if paused.Code == 0 {
+		t.Fatalf("expected token_limit pause:\n%s", paused.Output())
+	}
+	list := r.Kitsu("task", "list")
+	if list.Code != 0 || !strings.Contains(list.Stdout, "pr-task:") || !strings.Contains(list.Stdout, "Branch: feat-pr") {
+		t.Fatalf("task list did not show managed worktree task and branch:\n%s", list.Output())
+	}
+	show := r.Kitsu("task", "show", "pr-task")
+	if show.Code != 0 || !strings.Contains(show.Stdout, "Branch: feat-pr") {
+		t.Fatalf("task show did not resolve managed worktree task:\n%s", show.Output())
+	}
+
+	// 2. Resume to completion: pushes branch, opens draft PR with markdown receipt, auto-cleans worktree.
+	resumed := r.Kitsu("work", "--resume", "pr-task", "--max-tokens", "500", "--json")
+	if resumed.Code != 0 {
+		t.Fatalf("resumed --pr task failed, exit %d:\n%s", resumed.Code, resumed.Output())
+	}
+	var doneReply map[string]any
+	if err := json.Unmarshal([]byte(resumed.Stdout), &doneReply); err != nil {
+		t.Fatalf("invalid resumed json: %v\n%s", err, resumed.Output())
+	}
+	if doneReply["next"] != "done" || doneReply["pr_url"] != "https://github.com/example/repo/pull/42" {
+		t.Fatalf("expected done with pr_url, got %#v", doneReply)
+	}
+	if got := r.Git("--git-dir="+bare, "show", "refs/heads/feat-pr:src/hello.txt"); got != "hello" {
+		t.Fatalf("origin bare repo missing pushed branch content: %q", got)
+	}
+	argsData, _ := os.ReadFile(ghArgsFile)
+	bodyData, _ := os.ReadFile(ghBodyFile)
+	if !strings.Contains(string(argsData), "pr create --head feat-pr --title Deliver greeting PR --body-file - --draft") {
+		t.Fatalf("unexpected gh pr create args: %q", string(argsData))
+	}
+	if !strings.Contains(string(bodyData), "# Kitsu task receipt") || !strings.Contains(string(bodyData), "| `unit` | Passed |") {
+		t.Fatalf("PR body missing verified Kitsu receipt:\n%s", string(bodyData))
+	}
+
+	// 3. Even after auto-clean removed the worktree, archived markdown receipt remains readable.
+	receipt := r.Kitsu("task", "receipt", "pr-task", "--markdown")
+	if receipt.Code != 0 || !strings.Contains(receipt.Stdout, "# Kitsu task receipt") || !strings.Contains(receipt.Stdout, "| `unit` | Passed |") {
+		t.Fatalf("archived markdown receipt unavailable after worktree auto-clean (exit %d):\n%s", receipt.Code, receipt.Output())
+	}
+}

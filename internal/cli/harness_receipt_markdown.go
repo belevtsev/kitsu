@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -30,18 +32,39 @@ var receiptObjectID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 // Markdown export reads only the private ledger and objects and logs already
 // named by the record. It does not observe the live checkout or run a check.
 func printMarkdownReceipt(ctx context.Context, s *session, id string) error {
+	md, err := renderMarkdownReceipt(ctx, s, id)
+	if err != nil {
+		if wtSession, _, wtErr := resolveTaskWorktree(ctx, s, id); wtErr == nil && wtSession != s {
+			if wtMD, wtRenderErr := renderMarkdownReceipt(ctx, wtSession, id); wtRenderErr == nil {
+				_, writeErr := fmt.Fprint(s.cfg.Out, wtMD)
+				return writeErr
+			}
+		}
+		if archived, readErr := os.ReadFile(archivedReceiptPath(s.repo.CommonDir, id)); readErr == nil {
+			_, writeErr := s.cfg.Out.Write(archived)
+			return writeErr
+		} else if !errors.Is(readErr, fs.ErrNotExist) {
+			return failf("read archived receipt %s: %v", id, readErr)
+		}
+		return err
+	}
+	_, err = fmt.Fprint(s.cfg.Out, md)
+	return err
+}
+
+func renderMarkdownReceipt(ctx context.Context, s *session, id string) (string, error) {
 	ledger, err := readOnlyStageLedger(s.repo.GitDir)
 	if err != nil {
-		return failf("no readable saved task %s", id)
+		return "", failf("no readable saved task %s", id)
 	}
 	defer ledger.close()
 	var task harness.Task
 	if err := ledger.read(harnessFile(id), &task); err != nil || !task.Valid(id) {
-		return failf("no readable saved task %s", id)
+		return "", failf("no readable saved task %s", id)
 	}
 	result := receiptVerification(ctx, s, &task)
 	if !receiptObjectID.MatchString(result.candidate.Tree) {
-		return failf("no completed verification evidence for task %s", id)
+		return "", failf("no completed verification evidence for task %s", id)
 	}
 	md := &strings.Builder{}
 	fmt.Fprintf(md, "# Kitsu task receipt\n\n- Task `%s`\n- Verified tree `%s`\n", id, result.candidate.Tree)
@@ -60,8 +83,7 @@ func printMarkdownReceipt(ctx context.Context, s *session, id string) error {
 			fmt.Fprintf(md, "- Criterion `%s` · %s\n", c.ID, receiptCheckRun(s, c.Evidence(result.proof), "Passed"))
 		}
 	}
-	_, err = fmt.Fprint(s.cfg.Out, md.String())
-	return err
+	return md.String(), nil
 }
 
 func receiptVerification(ctx context.Context, s *session, task *harness.Task) savedVerification {
