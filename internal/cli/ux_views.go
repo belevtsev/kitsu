@@ -525,11 +525,14 @@ func runUXCheckList(ctx context.Context, cfg Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(s.repo.Root, decl.FileName))
+	src, err := decl.LocateRoot(s.repo.Root)
 	if err != nil {
 		return failf("%v", err)
 	}
-	file, err := decl.Parse(data)
+	if src.Format == decl.FormatNone {
+		return failf("open %s: %v", filepath.Join(s.repo.Root, decl.FileName), os.ErrNotExist)
+	}
+	file, err := decl.ParseAuto(src.Name, src.Data)
 	if err != nil {
 		return failf("%v", err)
 	}

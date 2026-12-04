@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/skills"
 )
@@ -24,7 +25,13 @@ func uxRoleDestination(ctx context.Context, cfg Config, global bool) (root, path
 	if err != nil {
 		return "", "", "", err
 	}
-	return s.repo.Root, filepath.Join(s.repo.Root, roles.FileName), filepath.Join(s.repo.CommonDir, "kitsu-roles.lock"), nil
+	name := roles.FileName
+	if src, err := decl.LocateRoot(s.repo.Root); err != nil {
+		return "", "", "", failf("%v", err)
+	} else if src.Format == decl.FormatYAML {
+		name = src.Name
+	}
+	return s.repo.Root, filepath.Join(s.repo.Root, name), filepath.Join(s.repo.CommonDir, "kitsu-roles.lock"), nil
 }
 
 func uxEditRole(ctx context.Context, cfg Config, role, host string, global, accessible bool, roots []string) error {
@@ -147,9 +154,10 @@ func uxRoleEditorData(root string, roots []string, file uxSnapshot, initial, dra
 	if !file.exists {
 		data = []byte("version = 1\n")
 	}
-	updated, err := roles.EditSelection(data, initial.Host, initial.Role, uxRoleEditModel(initial, draft), refs, false, initial.Global)
+	name := filepath.Base(file.path)
+	updated, err := roles.EditSelectionAuto(name, data, initial.Host, initial.Role, uxRoleEditModel(initial, draft), refs, false, initial.Global)
 	if err == nil && draft.NativeEffort && emptyEffort && initial.Reasoning != "" {
-		return roles.ResetConfiguredEffort(updated, initial.Host, initial.Role)
+		return roles.ResetConfiguredEffortAuto(name, updated, initial.Host, initial.Role)
 	}
 	return updated, err
 }

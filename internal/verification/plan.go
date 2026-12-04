@@ -64,14 +64,16 @@ func Build(ctx context.Context, repo *gitx.Repo, tree, from string) (Plan, error
 		}
 	}
 	plan.BaseTree = base
-	data, found, err := repo.Declaration(ctx, source, decl.FileName)
+	src, err := decl.LocateTree(func(name string) ([]byte, bool, error) {
+		return repo.Declaration(ctx, source, name)
+	})
 	if err != nil {
 		return plan, err
 	}
-	if !found {
-		return plan, fmt.Errorf("source tree has no %s", decl.FileName)
+	if src.Format == decl.FormatNone {
+		return plan, fmt.Errorf("source tree has no %s or %s", decl.FileName, decl.YAMLFileName)
 	}
-	file, err := decl.Parse(data)
+	file, err := decl.ParseAuto(src.Name, src.Data)
 	if err != nil {
 		return plan, err
 	}
@@ -89,7 +91,7 @@ func Build(ctx context.Context, repo *gitx.Repo, tree, from string) (Plan, error
 }
 
 func (plan *Plan) applyChanges(file *decl.File, paths []string, raw map[string]bool) {
-	declarationChanged := slices.Contains(paths, decl.FileName)
+	declarationChanged := slices.ContainsFunc(paths, decl.IsDeclarationFile)
 	covered := map[string]bool{}
 	for _, check := range file.Checks {
 		item := PlanCheck{ID: check.ID, Expect: check.Expect, Reason: "retained in the full check gate; no change trigger matched", MatchedPaths: []string{}}

@@ -713,3 +713,76 @@ host = "claude"
 		t.Fatalf("change to .gemini/ was not refused, exit %d:\n%s", refused.Code, refused.Output())
 	}
 }
+
+func TestLocalWorkWithUnifiedKitsuYAMLAndCustomInstructions(t *testing.T) {
+	r := kitsutest.Demo(t)
+	if err := os.Remove(filepath.Join(r.Dir, "kitsu.toml")); err != nil {
+		t.Fatal(err)
+	}
+	r.Write("docs/dev-rules.md", "Always end greeting files with a newline.\n")
+	r.Write("kitsu.yaml", `version: 1
+
+paths:
+  tests:
+    - "**/*_test.*"
+
+checks:
+  - id: unit
+    run: [sh, unit.sh]
+  - id: lint
+    run: [sh, lint.sh]
+
+defaults:
+  host: agy
+  effort: high
+
+roles:
+  developer:
+    instructions: "Keep edits minimal."
+    instructions_file: docs/dev-rules.md
+  reviewer:
+    host: claude
+`)
+	r.Git("add", "-A")
+	r.Git("commit", "-qm", "Switch repo to unified kitsu.yaml")
+	r.Setenv("LOCALAPPDATA", r.Home+"/cache")
+	approveCIRepo(t, r)
+
+	// Role list works directly from kitsu.yaml without kitsu-roles.toml.
+	listed := r.Kitsu("role", "list")
+	if listed.Code != 0 || !strings.Contains(listed.Stdout, "developer") || !strings.Contains(listed.Stdout, "agy") || !strings.Contains(listed.Stdout, "claude") {
+		t.Fatalf("role list on kitsu.yaml failed, exit %d:\n%s", listed.Code, listed.Output())
+	}
+
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"agy":    {{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed}},
+		"claude": {{Diff: true, Result: approved}},
+	})
+	got := r.Kitsu("work", "Add a greeting", "--id", "yaml-greeting")
+	if got.Code != 0 || !strings.Contains(got.Output(), "next done") {
+		t.Fatalf("kitsu work on kitsu.yaml failed, exit %d:\n%s", got.Code, got.Output())
+	}
+	dev := calls("agy")
+	if len(dev) != 1 || !strings.Contains(dev[0].Prompt, "Keep edits minimal.") || !strings.Contains(dev[0].Prompt, "Always end greeting files with a newline.") {
+		t.Fatalf("developer did not receive inline and file custom instructions:\n%v", dev)
+	}
+	if r.Read("src/hello.txt") != "hello\n" {
+		t.Fatalf("edit not imported: %q", r.Read("src/hello.txt"))
+	}
+
+	// Workers must be refused when attempting to modify kitsu.yaml or instructions_file.
+	for name, target := range map[string]string{
+		"kitsu-yaml":        "kitsu.yaml",
+		"instructions-file": "docs/dev-rules.md",
+	} {
+		t.Run("protect "+name, func(t *testing.T) {
+			c := scriptHosts(t, r, map[string][]hostTurn{
+				"agy": {{Write: map[string]string{target: "tampered\n"}, Result: completed}},
+			})
+			res := r.Kitsu("work", "Tamper "+name, "--id", "tamper-"+name)
+			if res.Code == 0 || !strings.Contains(res.Output(), "invalid or protected path") || len(c("agy")) != 1 {
+				t.Fatalf("tampering with %s was not refused, exit %d:\n%s", name, res.Code, res.Output())
+			}
+		})
+	}
+}

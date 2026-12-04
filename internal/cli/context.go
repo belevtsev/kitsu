@@ -3,10 +3,8 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/gate"
@@ -47,12 +45,11 @@ func runContext(ctx context.Context, cfg Config, args []string) error {
 	if nativeSessionID.MatchString(notice.Session) {
 		fmt.Fprintf(cfg.Out, "Kitsu session ID for --actor: %s\n", notice.Session)
 	}
-	if _, err := os.Stat(filepath.Join(repo.Root, decl.FileName)); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintln(cfg.Out, "This repository has no kitsu.toml declaration. Ask before declaring checks; passing check evidence has not been established.")
-		} else {
-			fmt.Fprintln(cfg.Out, "The repository's kitsu.toml declaration could not be inspected; gate readiness is unknown.")
-		}
+	if src, err := decl.LocateRoot(repo.Root); err != nil {
+		fmt.Fprintln(cfg.Out, "The repository's kitsu.toml declaration could not be inspected; gate readiness is unknown.")
+		return nil
+	} else if src.Format == decl.FormatNone {
+		fmt.Fprintln(cfg.Out, "This repository has no kitsu.toml declaration. Ask before declaring checks; passing check evidence has not been established.")
 		return nil
 	}
 	mode, _ := store.Open(repo.CommonDir).Mode()

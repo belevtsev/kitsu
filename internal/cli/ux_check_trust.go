@@ -38,11 +38,11 @@ func workingCheckPolicy(ctx context.Context, repo *gitx.Repo) (*decl.File, strin
 	if err != nil {
 		return nil, "", err
 	}
-	data, fingerprint, err := checkDeclaration(ctx, repo, tree)
+	src, fingerprint, err := checkDeclarationSource(ctx, repo, tree)
 	if err != nil || fingerprint == undeclaredPolicy {
 		return nil, fingerprint, err
 	}
-	file, err := decl.Parse(data)
+	file, err := decl.ParseAuto(src.Name, src.Data)
 	return file, fingerprint, err
 }
 
@@ -154,7 +154,7 @@ func guardCheckTrust(ctx context.Context, repo *gitx.Repo, command string) strin
 		return "The developer approves repository checks by running kitsu check trust in their own terminal."
 	}
 	if shellwords.ChangesCommands(command, checkExecutionRules) == "run" {
-		if _, err := os.Stat(filepath.Join(repo.Root, decl.FileName)); os.IsNotExist(err) {
+		if src, err := decl.LocateRoot(repo.Root); err == nil && src.Format == decl.FormatNone {
 			return ""
 		}
 		file, fingerprint, err := workingCheckPolicy(ctx, repo)

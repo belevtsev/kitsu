@@ -61,7 +61,11 @@ func ciFixtureTrustPath(t *testing.T, r *kitsutest.Repo) string {
 func approveCIRepo(t *testing.T, r *kitsutest.Repo) string {
 	t.Helper()
 	approval := ciFixtureTrustPath(t, r)
-	if err := os.WriteFile(approval, []byte(fmt.Sprintf("%x\n", sha256.Sum256([]byte(r.Read("kitsu.toml"))))), 0o600); err != nil {
+	src, err := decl.LocateRoot(r.Dir)
+	if err != nil || src.Format == decl.FormatNone {
+		t.Fatalf("LocateRoot(%s): %+v, err=%v", r.Dir, src, err)
+	}
+	if err := os.WriteFile(approval, []byte(fmt.Sprintf("%x\n", sha256.Sum256(src.Data))), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return approval
