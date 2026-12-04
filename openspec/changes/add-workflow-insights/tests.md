@@ -34,7 +34,6 @@ part of this change; historical experiment artifacts remain frozen.
 | Keep incomplete actuals from claiming under budget | internal/taskbudget/budget_test.go | TestCompareRetainsIncompleteAndUnknownActuals |
 | Keep incomplete actuals from claiming under budget | internal/cli/usage_budget_test.go | TestUsageBudgetPlainDisplayPreservesPartialUsageAndSources |
 | Report known captured exceedance | internal/taskbudget/budget_test.go | TestCompareRetainsIncompleteAndUnknownActuals |
-| Report known captured exceedance | internal/cli/usage_insights_test.go | TestUsageInsightsOverflowPreservesMeasuredLowerBounds |
 | Keep incomplete actuals from claiming under budget | internal/cli/usage_insights_test.go | TestUsageInsightsBudgetActualsKeepScopeAndCompleteness |
 | Retain existing workflow and source authority | internal/cli/usage_insights_test.go | TestUsageInsightsOptionalNotesAndCompactRecovery |
 | Retain existing workflow and source authority | internal/cli/usage_budget_test.go | TestUsageBudgetCLIRoundTripWithoutInstrumentationOrExecutions |

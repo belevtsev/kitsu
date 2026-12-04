@@ -495,29 +495,6 @@ observable expectation and a saved assertion or declared check.
   verification command when a current ticket and saved assertion are available
 - **AND** a changed candidate SHALL require fresh evidence
 
-### Requirement: Review new feature stories with an explicitly approved adviser
-
-Source: Approved production execution plan for Jev at configured feature intake.
-
-With local approval and current repository policy, a new feature intake SHALL
-reserve one batch of six named story judgments before calling Jev. The request
-SHALL contain bounded story text. The result SHALL be advisory and tied to the
-intake revision. Verification and required independent review SHALL remain in force.
-
-#### Scenario: Resume configured story intake after a result or interruption
-
-- **WHEN** a configured intake sends its one batch and reports success, failure, or no result
-- **THEN** the persisted intake SHALL allow local planning and prevent a replayed HTTP attempt
-- **AND** a changed configuration SHALL require approval before another intake can send a request
-
-#### Scenario: Resume intake with actionable story advice
-
-- **WHEN** a brief status read sees current story advice at intake
-- **THEN** it SHALL show the status, revision and dimensions marked gap or uncertain
-- **AND** full answers and usage SHALL remain available in the saved record
-- **AND** replaying intake or reading status SHALL incur zero new requests
-- **AND** a revised brief SHALL keep prior advice only as historical evidence
-
 ### Requirement: Check a declared feature before its first required review when approved
 
 Source: Approved token-reduction plan for checkout-local verify-before-review.
