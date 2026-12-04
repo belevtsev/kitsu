@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 )
 
 func TestUXHelpAtEveryDepthIsIndependentOfRuntimeState(t *testing.T) {
@@ -38,10 +36,6 @@ func TestUXHelpAtEveryDepthIsIndependentOfRuntimeState(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 			config := Config{Out: &out, Err: &diagnostics, In: strings.NewReader(""),
 				Editor: func(context.Context, *UXEditor) error { t.Fatal("help launched an editor"); return nil },
-				NativeExecute: func(context.Context, *advisers.NativeCall) advisers.Execution {
-					t.Fatal("help invoked a provider")
-					return advisers.Execution{}
-				},
 			}
 			if err := Execute(t.Context(), args, config); err != nil {
 				t.Fatalf("help %q failed without runtime state: %v", args, err)
@@ -56,7 +50,7 @@ func TestUXHelpAtEveryDepthIsIndependentOfRuntimeState(t *testing.T) {
 			}
 		}
 	}
-	for _, args := range [][]string{nil, {"help"}, {"--help"}, {"help", "--all"}, {"role"}, {"skill"}, {"config"}, {"completion"}, {"roles", "set", "--help"}, {"advisers", "resolve", "--help"}, {"change", "status", "--help"}, {"tokens", "record", "--help"}} {
+	for _, args := range [][]string{nil, {"help"}, {"--help"}, {"help", "--all"}, {"role"}, {"skill"}, {"config"}, {"completion"}, {"roles", "set", "--help"}, {"change", "status", "--help"}, {"tokens", "record", "--help"}} {
 		var out, diagnostics bytes.Buffer
 		if err := Execute(t.Context(), args, Config{Out: &out, Err: &diagnostics}); err != nil || out.Len() == 0 || diagnostics.Len() != 0 {
 			t.Fatalf("help %q: %v; %s; %s", args, err, &out, &diagnostics)
@@ -78,10 +72,6 @@ func TestUXLegacyNestedHelpKeepsActualArgumentRules(t *testing.T) {
 	}{
 		{"roles set", "<role> --host <host>", "saved preferences apply to preferred commands"},
 		{"skills resolve", "<role> --host <host>", "saved preferences apply to preferred commands"},
-		{"advisers bind", "--task <task> --workflow <workflow>", "required task name supplied with --task"},
-		{"advisers status", "--task <task>", "required task name supplied with --task"},
-		{"advisers check", "--task <task>", "required task name supplied with --task"},
-		{"advisers resolve", "<id> --task <task>", "--disposition accept --reason"},
 		{"change status", "[<task>]", "list all full task folders"},
 		{"tokens record", "[options]", "legacy default is claude"},
 	} {

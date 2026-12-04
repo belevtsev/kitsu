@@ -56,23 +56,17 @@ func runTokens(ctx context.Context, cfg Config, args []string) error {
 		fmt.Fprintf(cfg.Err, "kitsu: warning: the token record %s cannot be read; its tokens are in no sum\n", file)
 	}
 	report := tokens.Build(starts, damaged)
-	items, err := loadAdviserTokenActivity(s.repo.Root)
-	if err != nil {
-		return failf("%v", err)
-	}
-	activity := attachAdviserTokenActivity(report, items)
 	if *task == "" {
 		if *asJSON {
-			return printJSON(cfg, adviserGlobalTokenJSON(report, activity))
+			return printJSON(cfg, report)
 		}
 		printTokens(cfg.Out, report)
-		printAdviserTokenUsage(cfg.Out, activity.all)
 		return nil
 	}
-	return printNamedUsage(cfg, s.repo, *task, *asJSON, report, activity.byTask[*task])
+	return printNamedUsage(cfg, s.repo, *task, *asJSON, report)
 }
 
-func printNamedUsage(cfg Config, repo *gitx.Repo, task string, asJSON bool, report *tokens.Report, advisers *adviserTokenUsage) error {
+func printNamedUsage(cfg Config, repo *gitx.Repo, task string, asJSON bool, report *tokens.Report) error {
 	found, sessions, unlabelled, ok := report.Find(task)
 	if !ok || found.Starts == 0 {
 		daily, err := savedUsageTask(repo, task)
@@ -80,7 +74,7 @@ func printNamedUsage(cfg Config, repo *gitx.Repo, task string, asJSON bool, repo
 			return failf("read daily task usage: %v", err)
 		}
 		if daily != nil {
-			return printDailySessionUsage(cfg, daily.ID, actorSessionUsage(daily.Events, report.Sessions), advisers, asJSON)
+			return printDailySessionUsage(cfg, daily.ID, actorSessionUsage(daily.Events, report.Sessions), asJSON)
 		}
 	}
 	if !ok {
@@ -91,15 +85,9 @@ func printNamedUsage(cfg Config, repo *gitx.Repo, task string, asJSON bool, repo
 			*tokens.Task
 			Unlabelled []tokens.Unlabelled `json:"unlabelled"`
 			Sessions   []tokens.Session    `json:"sessions"`
-			Advisers   *adviserTokenUsage  `json:"advisers,omitempty"`
-		}{found, unlabelled, sessions, advisers})
+		}{found, unlabelled, sessions})
 	}
-	if found.Starts > 0 || advisers == nil {
-		printTask(cfg.Out, found, sessions, unlabelled)
-	} else {
-		fmt.Fprintln(cfg.Out, found.Task+": no measured host token usage")
-	}
-	printAdviserTokenUsage(cfg.Out, advisers)
+	printTask(cfg.Out, found, sessions, unlabelled)
 	return nil
 }
 
@@ -116,9 +104,6 @@ func printJSON(cfg Config, value any) error {
 // session ends, and stores the counts of the records the notice names. It
 // records only in a repository with a declaration or an opened local harness task.
 func runTokensRecord(ctx context.Context, cfg Config, args []string) error {
-	if os.Getenv("KITSU_ADVISER_CALL") != "" {
-		return nil
-	}
 	flags := newFlags("tokens record")
 	host := flags.String("host", tokens.Claude, "")
 	p, err := parseArgs(flags, args)

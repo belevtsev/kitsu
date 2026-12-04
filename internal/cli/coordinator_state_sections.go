@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/change"
 	"github.com/belevtsev/kitsu/v3/internal/contextpack"
 	"github.com/belevtsev/kitsu/v3/internal/gate"
@@ -156,41 +155,7 @@ func coordinatorRecords(ctx context.Context, s *session, view uxTaskView, state 
 	if view.Report != nil && view.Report.BrokenRules > 0 {
 		missing = append(missing, statePrerequisite("invalid_task_records", []string{"kitsu", "task", "check", view.Task}))
 	}
-	advice, err := coordinatorAdviserPrerequisites(ctx, s, view, state, folder)
-	return findings, append(missing, advice...), err
-}
-
-func coordinatorAdviserPrerequisites(ctx context.Context, s *session, view uxTaskView, state contextpack.State, folder *change.Folder) ([]map[string]any, error) {
-	// Inspect every adviser checkpoint, including ones after the current stage.
-	content, historical := change.Content{}, ""
-	if view.Report != nil {
-		content = view.Report.Content
-		gitOf, err := s.changeGit(ctx)
-		if err != nil {
-			return nil, err
-		}
-		git, err := gitOf(folder)
-		if err != nil {
-			return nil, err
-		}
-		historical = git.Committed
-	} else {
-		code := change.NewCode()
-		if err := s.repo.Entries(ctx, state.Tree, code.Add); err != nil {
-			return nil, err
-		}
-		content.Code = code.ID()
-	}
-	status, err := advisers.Evaluate(s.repo.Root, view.Task, content, historical, "")
-	if err != nil && !errors.Is(err, advisers.ErrNoBinding) {
-		return nil, err
-	}
-	if err == nil && !status.Ready {
-		item := statePrerequisite("adviser_checkpoints", []string{"kitsu", "adviser", "status", view.Task, "--json"})
-		item["requirements"] = status.Requirements
-		return []map[string]any{item}, nil
-	}
-	return nil, nil
+	return findings, missing, nil
 }
 
 func coordinatorGit(ctx context.Context, s *session, state contextpack.State) (map[string]any, error) {

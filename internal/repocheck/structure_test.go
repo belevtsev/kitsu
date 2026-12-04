@@ -62,7 +62,7 @@ var startsProgram = regexp.MustCompile(`\bexec\.Command(Context)?\(`)
 func TestProgramsAreStartedInOnePlace(t *testing.T) {
 	t.Parallel()
 	const proc = "internal/proc"
-	allowed := []string{"internal/gitx", "internal/runner", "internal/advisers", "internal/onboarding", "internal/pluginsetup", "internal/releasecmd", "internal/localrunner"}
+	allowed := []string{"internal/gitx", "internal/runner", "internal/onboarding", "internal/pluginsetup", "internal/releasecmd", "internal/localrunner"}
 	found := false
 	for name, imported := range imports(t, false) {
 		if !slices.Contains(imported, proc) {

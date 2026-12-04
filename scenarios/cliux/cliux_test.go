@@ -2,7 +2,6 @@ package cliux_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/kitsutest"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
@@ -159,7 +157,7 @@ func TestCLIUXHelpAndForwardedArguments(t *testing.T) {
 		t.Fatalf("Kitsu intercepted forwarded program arguments: %+v, %v", file, err)
 	}
 	before := repo.Read(decl.FileName)
-	for _, args := range [][]string{{"check", "add", "--help"}, {"gate", "uninstall", "--help"}, {"role", "edit", "developer", "--help"}, {"adviser", "ask", "--help"}, {"help", "skill", "attach"}} {
+	for _, args := range [][]string{{"check", "add", "--help"}, {"gate", "uninstall", "--help"}, {"role", "edit", "developer", "--help"}, {"context", "collect", "--help"}, {"help", "skill", "attach"}} {
 		if output := mustKitsu(t, repo, args...); !strings.Contains(output, "usage:") {
 			t.Fatalf("missing context help for %q: %s", args, output)
 		}
@@ -210,49 +208,6 @@ func TestCLIUXGateRemovalPreservesHostPreference(t *testing.T) {
 	got := repo.Run(string(notice), filepath.Join(kitsutest.Binary(t), program), "guard", "--host", "codex")
 	if got.Code != 0 || !strings.Contains(got.Stdout, `"permissionDecision":"deny"`) {
 		t.Fatalf("direct preference edits bypassed guard: %s", got.Output())
-	}
-}
-
-func TestCLIUXAdviserActionsPreserveTheTaskRecord(t *testing.T) {
-	t.Parallel()
-	repo := uxRepo(t)
-	name := "kitsu"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	program := filepath.Join(kitsutest.Binary(t), name)
-	repo.Write(advisers.FileName, fmt.Sprintf("version = 1\n[advisers.local]\nmodel = 'version'\ncommand = [%q, '{model}']\n[access]\ncoordinator = ['local']\n", program))
-	repo.Write("request.json", `{"version":1,"kind":"advice","question":"What build is this?"}`)
-	mustKitsu(t, repo, "adviser", "list")
-	mustKitsu(t, repo, "adviser", "show", "local")
-	mustKitsu(t, repo, "adviser", "bind", "choose-build", "--workflow", "small")
-	answer := mustKitsu(t, repo, "adviser", "ask", "local", "--task", "choose-build", "--role", "coordinator", "--stage", "code", "--request", "request.json", "--json")
-	var saved struct {
-		ID        string `json:"id"`
-		Execution struct {
-			Outcome string `json:"outcome"`
-		} `json:"execution"`
-	}
-	if err := json.Unmarshal([]byte(answer), &saved); err != nil || saved.ID == "" || saved.Execution.Outcome != "success" {
-		t.Fatalf("preferred ask did not save the exchange: %s; %v", answer, err)
-	}
-	resultPath := "openspec/changes/.advice/choose-build/exchanges/" + saved.ID + "/result.json"
-	before := repo.Read(resultPath)
-	for _, override := range [][]string{{"--disposition", "reject"}, {"--disposition=reject"}, {"-disposition=defer"}} {
-		args := append([]string{"adviser", "accept", saved.ID, "--task", "choose-build", "--reason", "Keep action semantics"}, override...)
-		if got := repo.Kitsu(args...); got.Code != 2 || !strings.Contains(got.Stderr, "already specifies the disposition") || repo.Exists("openspec/changes/.advice/choose-build/dispositions") {
-			t.Fatalf("preferred action allowed a contradictory disposition: %s", got.Output())
-		}
-	}
-	mustKitsu(t, repo, "adviser", "accept", saved.ID, "--task", "choose-build", "--reason", "Recorded build identity")
-	mustKitsu(t, repo, "adviser", "status", "choose-build")
-	mustKitsu(t, repo, "adviser", "check", "choose-build")
-	mustKitsu(t, repo, "task", "check", "choose-build")
-	if shown := mustKitsu(t, repo, "task", "show", "choose-build"); !strings.Contains(shown, "unknown (small)") {
-		t.Fatalf("adviser-only small history was not navigable: %s", shown)
-	}
-	if unchanged := repo.Read(resultPath); unchanged != before {
-		t.Fatal("disposition replaced the saved answer")
 	}
 }
 

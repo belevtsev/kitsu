@@ -13,7 +13,6 @@ var uxGroups = [][2]string{
 	{"context", "Collect and expand compact context; bare context preserves session-hook output"},
 	{"role", "Choose models, reasoning, skills and role instructions"},
 	{"skill", "Discover original skills and select them per role"},
-	{"adviser", "Inspect and consult optional experimental advisers"},
 	{"check", "Declare and run repository checks"},
 	{"gate", "Manage the supporting Git gate"},
 	{"usage", "Inspect recorded tokens and workflow overhead"},
@@ -39,7 +38,6 @@ func Execute(ctx context.Context, args []string, cfg Config) error {
 		}
 		return runUXComplete(ctx, cfg, args[1:])
 	}
-	args = uxStoryReviewAlias(args)
 	preferred := slices.ContainsFunc(uxGroups, func(g [2]string) bool { return g[0] == args[0] })
 	if args[0] == "context" && (len(args) == 1 || strings.HasPrefix(args[1], "-") && args[1] != "--help" && args[1] != "-h") {
 		preferred = false
@@ -60,18 +58,10 @@ func Execute(ctx context.Context, args []string, cfg Config) error {
 	return uxExecutePreferred(ctx, cfg, args)
 }
 
-func uxStoryReviewAlias(args []string) []string {
-	if len(args) > 1 && args[0] == "advisers" && args[1] == "story-review" {
-		return append([]string{"adviser"}, args[1:]...)
-	}
-	return args
-}
-
 func uxLegacyChild(parent, child string) bool {
 	children := map[string][]string{
 		"roles": {"set", "reset", "check", "text"}, "skills": {"list", "resolve"},
-		"advisers": {"list", "providers", "bind", "resolve", "status", "check"},
-		"change":   {"status", "check"}, "tokens": {"record"},
+		"change": {"status", "check"}, "tokens": {"record"},
 	}
 	return slices.Contains(children[parent], child)
 }

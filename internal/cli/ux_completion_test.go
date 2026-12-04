@@ -143,10 +143,8 @@ func TestUXCompletionTasksAdvisersChecksAndPaths(t *testing.T) {
 	repo, _ := skillRepo(t)
 	repo.Write("openspec/changes/active-task/proposal.md", "task")
 	repo.Write("openspec/changes/archive/archived-task/proposal.md", "archive")
-	repo.Write("openspec/changes/.advice/small-task/record", "record")
 	repo.Write("openspec/changes/.skills/skill-task/record", "record")
 	repo.Write("kitsu.toml", "version = 1\n[[check]]\nid = 'unit'\nrun = ['never-execute-check']\n")
-	repo.Write("kitsu-advisers.toml", "version = 1\n[advisers.local]\nmodel = 'custom-adviser-model'\ncommand = ['never-execute-adviser', '{model}']\n[access]\ncoordinator = ['local']\n[[checkpoints]]\nid = 'before-review'\nstage = 'review'\nrole = 'coordinator'\nadvisers = ['local']\n")
 	repo.Write("my request $(touch completion-executed).json", "{}")
 	repo.Write("my directory/file", "content")
 	repo.Write("my directory/nested/file", "content")
@@ -157,14 +155,12 @@ func TestUXCompletionTasksAdvisersChecksAndPaths(t *testing.T) {
 		name                string
 		words, want, absent []string
 	}{
-		{name: "tasks", words: []string{"task", "show", ""}, want: []string{"active-task", "small-task", "skill-task"}, absent: []string{"archive", "archived-task"}},
-		{name: "advisers", words: []string{"adviser", "ask", "l"}, want: []string{"local"}},
-		{name: "checkpoints", words: []string{"adviser", "ask", "local", "--checkpoint", "b"}, want: []string{"before-review"}},
+		{name: "tasks", words: []string{"task", "show", ""}, want: []string{"active-task", "skill-task"}, absent: []string{"archive", "archived-task"}},
 		{name: "checks", words: []string{"check", "run", "u"}, want: []string{"unit"}},
-		{name: "request paths", words: []string{"adviser", "ask", "local", "--request", "my "}, want: []string{directory, "my request $(touch completion-executed).json"}, absent: []string{"my directory"}},
+		{name: "request paths", words: []string{"context", "collect", "--request", "my "}, want: []string{directory, "my request $(touch completion-executed).json"}, absent: []string{"my directory"}},
 		{name: "root directories", words: []string{"skill", "list", "--root", "my "}, want: []string{directory}, absent: []string{"my request $(touch completion-executed).json"}},
 		{name: "literal paths", words: []string{"check", "add", "new", "--", "my "}, want: []string{directory, "my request $(touch completion-executed).json"}, absent: []string{"--help", "--timeout"}},
-		{name: "nested paths", words: []string{"adviser", "ask", "local", "--request", directory}, want: []string{file, nestedDirectory}, absent: []string{file + string(filepath.Separator)}},
+		{name: "nested paths", words: []string{"context", "collect", "--request", directory}, want: []string{file, nestedDirectory}, absent: []string{file + string(filepath.Separator)}},
 		{name: "nested directories", words: []string{"skill", "list", "--root", directory}, want: []string{nestedDirectory}, absent: []string{file}},
 	}
 	for _, query := range queries {
@@ -181,9 +177,8 @@ func TestUXCompletionMalformedConfigurationIsQuiet(t *testing.T) {
 	repo, _ := skillRepo(t)
 	repo.Setenv("KITSU_HOST", "codex")
 	repo.Write("kitsu-roles.toml", "secret-completion-token = [broken")
-	repo.Write("kitsu-advisers.toml", "secret-completion-token = [broken")
 	repo.Write("kitsu.toml", "secret-completion-token = [broken")
-	for _, words := range [][]string{{"role", "set", "developer", "--model", ""}, {"adviser", "ask", ""}, {"check", "run", ""}} {
+	for _, words := range [][]string{{"role", "set", "developer", "--model", ""}, {"check", "run", ""}} {
 		candidates := uxQueryRepoCompletion(t, repo, words)
 		if strings.Contains(strings.Join(uxCompletionTestValues(candidates), " "), "secret-completion-token") {
 			t.Fatal("completion exposed malformed configuration contents")

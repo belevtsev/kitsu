@@ -147,13 +147,9 @@ func guardCheckTrust(ctx context.Context, repo *gitx.Repo, command string) strin
 		{Path: []string{"check", "trust"}, Reason: "approve"},
 		{Path: []string{"tokens", "record"}, Reason: "notice"},
 		{Path: []string{"usage", "record"}, Reason: "notice"},
-		{Path: []string{"adviser", "story-review"}, Reason: "story-review"},
-		{Path: []string{"advisers", "story-review"}, Reason: "story-review"},
 	}) {
 	case "notice":
 		return "Only the host's own hooks report sessions and reviews to Kitsu."
-	case "story-review":
-		return "The developer manages automatic story review in their own terminal."
 	case "approve":
 		return "The developer approves repository checks by running kitsu check trust in their own terminal."
 	}

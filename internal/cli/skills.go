@@ -173,3 +173,15 @@ func printSkillResolution(cfg Config, host, role string, refs []string, entries 
 	}
 	return nil
 }
+
+func skillsHelp() string {
+	return alignedHelp(
+		[2]string{"list", "print existing host skill metadata and discovery warnings"},
+		[2]string{"resolve <role>", "resolve configured skill references for this role, including coordinator"},
+		[2]string{"--host claude|codex", "select the native host inventory; required"},
+		[2]string{"--root <directory>", "add an explicit skill collection or directory with SKILL.md; repeat for more"},
+		[2]string{"--task <task>", "with resolve: record the selection for this task; without it, read only"},
+		[2]string{"--workflow full|small", "with resolve and --task: select the receipt location; defaults to full"},
+		[2]string{"--json", "print metadata or resolved sources as one JSON object; loading remains unverified"},
+	)
+}

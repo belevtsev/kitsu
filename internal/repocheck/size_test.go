@@ -11,11 +11,10 @@ import (
 // Keep separate budgets for the gate and its supporting subsystems.
 // Test files and testdata do not count.
 const (
-	maxCoreLines         = 6457 // Includes strict pre-push framing with a denial of dropped input, held index copies and protections for runner approvals, local check approvals, host notices, the task ledger and the local runner key and cache.
-	maxRolesLines        = 4433 // Existing per-host settings, single-host assignments, repository role initialization and Claude context-suffix matching.
-	maxAdviserLines      = 4040 // Includes native advice and private configured story intake.
-	maxSkillLines        = 2000
-	maxUXLines           = 3790 // Shared routing, help, install defaults, forms, completion and approval.
+	maxCoreLines         = 6453 // Includes strict pre-push framing with a denial of dropped input, held index copies and protections for runner approvals, local check approvals, host notices, the task ledger and the local runner key and cache.
+	maxRolesLines        = 4588 // Existing per-host settings, single-host assignments, repository role initialization, change validation and Claude context-suffix matching.
+	maxSkillLines        = 2009
+	maxUXLines           = 3550 // Shared routing, help, install defaults, forms, completion and approval.
 	maxOnboardingLines   = 2130 // Local setup diagnostics, verified installation of both plugins with the role plugin's off switch, and explicit host handoff.
 	maxContextLines      = 2000 // Opt-in Go collection, briefs, compact checks and private artifacts.
 	maxWorkerLines       = 1500 // Saved dispatch, local intervals, bounded QE hints and configured handback checks.
@@ -60,7 +59,7 @@ func configuredWorkflowCode(file string) bool {
 }
 
 func TestGoCodeStaysWithinItsSizeLimits(t *testing.T) {
-	core, roles, advisers, skills, ux, onboarding, contextLines, workers, protocols, states := 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	core, roles, skills, ux, onboarding, contextLines, workers, protocols, states := 0, 0, 0, 0, 0, 0, 0, 0, 0
 	verificationLines := 0
 	harnessLines := 0
 	insightLines := 0
@@ -99,8 +98,6 @@ func TestGoCodeStaysWithinItsSizeLimits(t *testing.T) {
 			ux += lines
 		} else if strings.HasPrefix(file, "internal/skills/") || strings.HasPrefix(file, "internal/cli/skills") || strings.HasPrefix(file, "internal/roles/skills") {
 			skills += lines
-		} else if strings.HasPrefix(file, "internal/advisers/") || strings.HasPrefix(file, "internal/cli/adviser") || strings.HasPrefix(file, "internal/cli/consult") {
-			advisers += lines
 		} else if strings.HasPrefix(file, "internal/releasecmd/") {
 			releaseLines += lines
 		} else if rolesCode(file) {
@@ -110,7 +107,6 @@ func TestGoCodeStaysWithinItsSizeLimits(t *testing.T) {
 		}
 	}
 	t.Logf("gate: %d of %d lines; roles: %d of %d lines", core, maxCoreLines, roles, maxRolesLines)
-	t.Logf("advisers: %d of %d lines", advisers, maxAdviserLines)
 	t.Logf("skills: %d of %d lines", skills, maxSkillLines)
 	t.Logf("CLI presentation: %d of %d lines", ux, maxUXLines)
 	t.Logf("agent onboarding: %d of %d lines", onboarding, maxOnboardingLines)
@@ -120,7 +116,7 @@ func TestGoCodeStaysWithinItsSizeLimits(t *testing.T) {
 	t.Logf("coordinator state: %d of %d lines", states, maxStateLines)
 	t.Logf("task verification: %d of %d lines", verificationLines, maxVerificationLines)
 	t.Logf("workflow insights: %d of %d lines", insightLines, maxInsightLines)
-	const maxHarnessLines = 5986 // Includes PR repair, feature acceptance, verification order, reviewer input, bounded review diffs, the one-command task, receipt traces of replaced criteria, runner-signed reviews and added authority, plain git commits and the pinned PR base repository.
+	const maxHarnessLines = 5979 // Includes PR repair, feature acceptance, verification order, reviewer input, bounded review diffs, the one-command task, receipt traces of replaced criteria, runner-signed reviews and added authority, plain git commits and the pinned PR base repository.
 	t.Logf("task harness: %d of %d lines", harnessLines, maxHarnessLines)
 	const maxReleaseLines = 410 // Repository-only release assembly, integrity and publication.
 	t.Logf("release automation: %d of %d lines", releaseLines, maxReleaseLines)
@@ -161,9 +157,6 @@ func TestGoCodeStaysWithinItsSizeLimits(t *testing.T) {
 	}
 	if roles > maxRolesLines {
 		t.Errorf("the role workflow holds %d lines of Go, want at most %d", roles, maxRolesLines)
-	}
-	if advisers > maxAdviserLines {
-		t.Errorf("advisers hold %d lines of Go, want at most %d", advisers, maxAdviserLines)
 	}
 	if skills > maxSkillLines {
 		t.Errorf("skill integration holds %d lines of Go, want at most %d", skills, maxSkillLines)

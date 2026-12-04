@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/change"
 	"github.com/belevtsev/kitsu/v3/internal/contextpack"
 	"github.com/belevtsev/kitsu/v3/internal/evidence"
@@ -19,15 +18,11 @@ func uxSavedTasks(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	small, err := smallAdviserTasks(root)
-	if err != nil {
-		return nil, err
-	}
 	verified, err := verification.Tasks(root)
 	if err != nil {
 		return nil, err
 	}
-	tasks = append(append(tasks, small...), verified...)
+	tasks = append(tasks, verified...)
 	tasks, err = appendUsageBudgetTasks(root, tasks)
 	if err != nil {
 		return nil, err
@@ -53,10 +48,6 @@ func uxSmallTaskView(s *session, task string, verify func(string) (*taskVerifica
 	if err != nil {
 		return view, err
 	}
-	_, adviceErr := advisers.Location(s.repo.Root, task)
-	if adviceErr != nil && !errors.Is(adviceErr, advisers.ErrNoBinding) {
-		return view, adviceErr
-	}
 	hasVerification, err := hasVerificationHistory(s.repo.Root, task)
 	if err != nil {
 		return view, err
@@ -65,7 +56,7 @@ func uxSmallTaskView(s *session, task string, verify func(string) (*taskVerifica
 	if err != nil {
 		return view, err
 	}
-	if !has && !hasVerification && !hasBudget && errors.Is(adviceErr, advisers.ErrNoBinding) {
+	if !has && !hasVerification && !hasBudget {
 		return view, change.ErrNoFolder
 	}
 	view.Verification, err = verify(task)

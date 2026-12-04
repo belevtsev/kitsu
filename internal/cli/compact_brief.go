@@ -3,12 +3,10 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
 
-	"github.com/belevtsev/kitsu/v3/internal/advisers"
 	"github.com/belevtsev/kitsu/v3/internal/contextpack"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
 	"github.com/belevtsev/kitsu/v3/internal/skills"
@@ -76,12 +74,6 @@ func briefInputs(s *session, b workerBrief) (workerBrief, []skills.Entry, error)
 		b.Skills = append(b.Skills, entry.Reference())
 	}
 	b.Advisers = []string{}
-	binding, err := advisers.LoadBinding(s.repo.Root, b.Task)
-	if err == nil {
-		b.Advisers = append(b.Advisers, allowedAdviserList(binding.Access, b.Role)...)
-	} else if !errors.Is(err, advisers.ErrNoBinding) {
-		return b, nil, err
-	}
 	if b.Host == "claude" && !b.Configured {
 		b.NativeRole = roles.TeamPlugin + ":" + b.Role
 	} else {
@@ -96,9 +88,8 @@ func briefInputs(s *session, b workerBrief) (workerBrief, []skills.Entry, error)
 		Tests        []string
 		Skills       []compactSkill
 		Warnings     []string
-		Binding      *advisers.Binding
 		Instructions string
-	}{b.Model, b.Writes, b.TestPaths, b.Skills, b.Warnings, binding, b.Instructions})
+	}{b.Model, b.Writes, b.TestPaths, b.Skills, b.Warnings, b.Instructions})
 	if b.Configured {
 		b.Policy = contextpack.Key([]string{b.Policy, b.Host})
 	}

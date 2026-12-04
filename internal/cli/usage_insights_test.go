@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -130,32 +129,19 @@ func TestUsageInsightsOptionalNotesAndCompactRecovery(t *testing.T) {
 func TestUsageInsightsBudgetActualsKeepScopeAndCompleteness(t *testing.T) {
 	t.Parallel()
 	diagnostic := insights.Diagnostics{Tasks: []insights.TaskDiagnostic{{Task: "example", CapturedTokens: insights.TokenCounter{Known: 100, Complete: true, Status: "known"}, AttributionComplete: true, ManagedIntervals: insights.IntervalSummary{Closed: 2, ObservedSeconds: 12.9, Complete: true}}}}
-	for _, tc := range []struct {
-		name     string
-		adviser  *adviserTokenUsage
-		want     int64
-		complete bool
-	}{
-		{name: "host only", want: 100, complete: true},
-		{name: "measured advisers", adviser: &adviserTokenUsage{Calls: 1, MeasuredCalls: 1, Complete: true, InputTokens: 20, OutputTokens: 5}, want: 125, complete: true},
-		{name: "unmeasured retry", adviser: &adviserTokenUsage{Calls: 2, MeasuredCalls: 1, InputTokens: 20, OutputTokens: 5}, want: 125},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			actual := usageActualFromDiagnostics(diagnostic, "example", tc.adviser)
-			if !actual[taskbudget.Tokens].Known || actual[taskbudget.Tokens].N != tc.want || actual[taskbudget.Tokens].Complete != tc.complete {
-				t.Fatal(actual)
-			}
-			if actual[taskbudget.Seconds].N != 12 || !actual[taskbudget.Seconds].Known || actual[taskbudget.Seconds].Complete {
-				t.Fatal("observed interval union became complete task runtime", actual)
-			}
-		})
+	actual := usageActualFromDiagnostics(diagnostic, "example")
+	if !actual[taskbudget.Tokens].Known || actual[taskbudget.Tokens].N != 100 || !actual[taskbudget.Tokens].Complete {
+		t.Fatal(actual)
 	}
-	unknown := usageActualFromDiagnostics(insights.Diagnostics{}, "missing", nil)
+	if actual[taskbudget.Seconds].N != 12 || !actual[taskbudget.Seconds].Known || actual[taskbudget.Seconds].Complete {
+		t.Fatal("observed interval union became complete task runtime", actual)
+	}
+	unknown := usageActualFromDiagnostics(insights.Diagnostics{}, "missing")
 	if unknown[taskbudget.Tokens].Known || unknown[taskbudget.Seconds].Known {
 		t.Fatal("absent evidence became zero actuals", unknown)
 	}
 	diagnostic.Tasks[0].AttributionComplete = false
-	if actual := usageActualFromDiagnostics(diagnostic, "example", nil); actual[taskbudget.Tokens].Complete {
+	if actual := usageActualFromDiagnostics(diagnostic, "example"); actual[taskbudget.Tokens].Complete {
 		t.Fatal("shared attribution was presented complete", actual)
 	}
 }
@@ -172,20 +158,5 @@ func TestUsageInsightsNestedHelpAndCompletion(t *testing.T) {
 	result := r.Kitsu("__complete", "--shell", "fish", "--", "usage", "budget", "")
 	if result.Code != 0 || !strings.Contains(result.Stdout, "set") || !strings.Contains(result.Stdout, "show") || !strings.Contains(result.Stdout, "reset") {
 		t.Fatal("nested budget completion missing", result.Output())
-	}
-}
-
-func TestUsageInsightsOverflowPreservesMeasuredLowerBounds(t *testing.T) {
-	t.Parallel()
-	diagnostic := insights.Diagnostics{Tasks: []insights.TaskDiagnostic{{Task: "example", CapturedTokens: insights.TokenCounter{Known: 8, Complete: true, Status: "known"}, AttributionComplete: true}}}
-	for _, advisers := range []*adviserTokenUsage{
-		{InputTokens: math.MaxInt64, OutputTokens: 1, MeasuredCalls: 1, Calls: 1, Complete: true},
-		{InputTokens: 8, MeasuredCalls: 2, Calls: 2, Overflow: true},
-	} {
-		actual := usageActualFromDiagnostics(diagnostic, "example", advisers)[taskbudget.Tokens]
-		comparison := taskbudget.Compare(taskbudget.Entry{Limit: &taskbudget.Limit{N: 5, Source: "explicit test limit"}}, actual)
-		if !actual.Known || actual.Complete || actual.N != math.MaxInt64 || comparison.LimitStatus != "exceeded" {
-			t.Fatal("established exceedance or measured lower bound lost on overflow", actual, comparison)
-		}
 	}
 }

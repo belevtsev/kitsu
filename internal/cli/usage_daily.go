@@ -57,20 +57,18 @@ func savedUsageTask(repo *gitx.Repo, id string) (*harness.Task, error) {
 	return &task, nil
 }
 
-func printDailySessionUsage(cfg Config, id string, sessions []tokens.Session, advisers *adviserTokenUsage, json bool) error {
+func printDailySessionUsage(cfg Config, id string, sessions []tokens.Session, json bool) error {
 	if json {
 		return printJSON(cfg, struct {
-			Task          string             `json:"task"`
-			Total         *int64             `json:"total"`
-			Complete      bool               `json:"complete"`
-			ActorSessions []tokens.Session   `json:"actor_session_usage,omitempty"`
-			Advisers      *adviserTokenUsage `json:"advisers,omitempty"`
-		}{Task: id, ActorSessions: sessions, Advisers: advisers})
+			Task          string           `json:"task"`
+			Total         *int64           `json:"total"`
+			Complete      bool             `json:"complete"`
+			ActorSessions []tokens.Session `json:"actor_session_usage,omitempty"`
+		}{Task: id, ActorSessions: sessions})
 	}
 	fmt.Fprintf(cfg.Out, "%s: task token usage is unknown\n", id)
 	for _, s := range sessions {
 		fmt.Fprintf(cfg.Out, "%s %s: %s tokens for the whole session, which may include other work\n", decl.Plain(s.Host), decl.Plain(s.Session), atLeast(s.Entry))
 	}
-	printAdviserTokenUsage(cfg.Out, advisers)
 	return nil
 }
