@@ -34,7 +34,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Windows runs the full native suite and then the hook cost measurement.
     # The job also covers setup, package scheduling and the post-test benchmark.
-    timeout-minutes: ${{ inputs.thorough && 50 || matrix.os == 'windows-latest' && 45 || 20 }}
+    timeout-minutes: ${{ inputs.thorough && 60 || matrix.os == 'windows-latest' && 60 || matrix.os == 'macos-latest' && 35 || 25 }}
     strategy:
       fail-fast: false
       matrix:
