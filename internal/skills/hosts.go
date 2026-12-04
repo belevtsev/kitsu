@@ -73,6 +73,18 @@ func (s *scanner) hostSources(root, host string) []source {
 	}
 }
 
+func (s *scanner) customSources(root string, repoSkillPaths []string) []source {
+	dirs := repoDirectories(root)
+	sources := make([]source, 0, len(dirs)*len(repoSkillPaths)+1)
+	for _, dir := range dirs {
+		for _, rel := range repoSkillPaths {
+			sources = append(sources, source{path: filepath.Join(dir, filepath.FromSlash(rel)), base: root, scope: "repo"})
+		}
+	}
+	personal := filepath.Join(s.home, ".agents", "skills")
+	return append(sources, source{path: personal, base: personal, scope: "user"})
+}
+
 func (s *scanner) codexSettings(dirs []string) map[string]bool {
 	paths := []string{filepath.Join(s.hostDir, "config.toml")}
 	for _, dir := range slices.Backward(dirs) {

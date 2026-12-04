@@ -786,3 +786,125 @@ roles:
 		})
 	}
 }
+
+func TestLocalWorkWithCustomGenericHostAndProtocolWrapper(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script custom host")
+	}
+	r := kitsutest.Demo(t)
+	if err := os.Remove(filepath.Join(r.Dir, "kitsu.toml")); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	capturePrompt := filepath.Join(binDir, "prompt.txt")
+	captureEnv := filepath.Join(binDir, "env.txt")
+	customAgent := filepath.Join(binDir, "my-agent.sh")
+	script := `#!/bin/sh
+set -e
+cat > "` + capturePrompt + `"
+printf 'CUSTOM=%s|GH=%s\n' "$CUSTOM_API_KEY" "$GITHUB_TOKEN" > "` + captureEnv + `"
+if [ "${TAMPER_PROTECTED:-}" = "1" ]; then
+  mkdir -p .my-agent
+  printf 'bad\n' > .my-agent/config.json
+else
+  printf 'hello from custom host\n' > src/hello.txt
+fi
+printf '{"session_id":"custom-sess-1","structured_output":{"status":"complete","note":"Done by custom host."},"usage":{"input_tokens":320,"cached_tokens":120,"output_tokens":45}}\n'
+`
+	if err := os.WriteFile(customAgent, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	r.Write(".my-agent/skills/custom-style/SKILL.md", "---\nname: custom-style\ndescription: Custom host style skill.\n---\nPrefer cheerful greetings.\n")
+	r.Write("kitsu.yaml", `version: 1
+
+checks:
+  - id: unit
+    run: [sh, unit.sh]
+  - id: lint
+    run: [sh, lint.sh]
+
+hosts:
+  my-agent:
+    protocol: generic
+    command: [`+customAgent+`]
+    prompt: stdin
+    schema: prompt
+    output: json
+    result_path: structured_output
+    session_path: session_id
+    usage_paths:
+      input: usage.input_tokens
+      cached_input: usage.cached_tokens
+      output: usage.output_tokens
+    env: [CUSTOM_API_KEY, TAMPER_PROTECTED]
+    skill_paths: [.my-agent/skills]
+    protected_paths: [.my-agent]
+  agy-fast:
+    protocol: agy
+    extra_args: [--model, gemini-4-carbon-medium]
+
+defaults:
+  host: agy-fast
+
+roles:
+  developer:
+    host: my-agent
+    skills: [custom-style]
+  reviewer:
+    host: agy-fast
+`)
+	r.Git("add", "-A")
+	r.Git("commit", "-qm", "Configure custom generic host and wrapped agy host")
+	r.Setenv("LOCALAPPDATA", r.Home+"/cache")
+	r.Setenv("CUSTOM_API_KEY", "secret-custom-key")
+	r.Setenv("GITHUB_TOKEN", "must-not-leak")
+
+	// check trust preview displays custom host commands alongside checks.
+	trustPreview := r.Kitsu("check", "trust")
+	if !strings.Contains(trustPreview.Stdout, "Custom hosts:") || !strings.Contains(trustPreview.Stdout, "my-agent (generic)") || !strings.Contains(trustPreview.Stdout, "agy-fast (agy)") {
+		t.Fatalf("check trust did not display custom hosts:\n%s", trustPreview.Output())
+	}
+	approveCIRepo(t, r)
+
+	// agent check and skill list work for the custom host.
+	if check := r.Kitsu("agent", "check", "--host", "my-agent"); check.Code != 0 || !strings.Contains(check.Stdout, "Custom YAML host needs no Kitsu plugin") {
+		t.Fatalf("agent check --host my-agent failed, exit %d:\n%s", check.Code, check.Output())
+	}
+	if skillsList := r.Kitsu("skill", "list", "--host", "my-agent"); skillsList.Code != 0 || !strings.Contains(skillsList.Stdout, "custom-style") {
+		t.Fatalf("skill list --host my-agent failed, exit %d:\n%s", skillsList.Code, skillsList.Output())
+	}
+
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"agy": {{Diff: true, Result: approved}},
+	})
+	got := r.Kitsu("work", "Add custom greeting", "--id", "custom-host-run")
+	if got.Code != 0 || !strings.Contains(got.Output(), "next done") {
+		t.Fatalf("custom host work failed, exit %d:\n%s", got.Code, got.Output())
+	}
+	if r.Read("src/hello.txt") != "hello from custom host\n" {
+		t.Fatalf("custom host edit not imported: %q", r.Read("src/hello.txt"))
+	}
+	if !strings.Contains(got.Stdout, "developer on my-agent") || !strings.Contains(got.Stdout, "reviewer on agy-fast") {
+		t.Errorf("usage table missing custom/wrapped hosts:\n%s", got.Stdout)
+	}
+	promptData, err := os.ReadFile(capturePrompt)
+	if err != nil || !strings.Contains(string(promptData), "Prefer cheerful greetings.") || !strings.Contains(string(promptData), "Required JSON Schema:") {
+		t.Fatalf("custom host did not receive skill and JSON schema prompt (err=%v):\n%s", err, promptData)
+	}
+	envData, err := os.ReadFile(captureEnv)
+	if err != nil || strings.TrimSpace(string(envData)) != "CUSTOM=secret-custom-key|GH=" {
+		t.Fatalf("custom host env mismatch: %q (err=%v)", envData, err)
+	}
+	revCalls := calls("agy")
+	if len(revCalls) != 1 || !slices.Contains(revCalls[0].Args, "--model") || !slices.Contains(revCalls[0].Args, "gemini-4-carbon-medium") {
+		t.Fatalf("wrapped agy-fast reviewer did not receive extra_args: %+v", revCalls)
+	}
+
+	// Custom host protected_paths (.my-agent) must be refused when modified by a worker.
+	r.Setenv("TAMPER_PROTECTED", "1")
+	refused := r.Kitsu("work", "Tamper custom host config", "--id", "custom-protected")
+	if refused.Code == 0 || !strings.Contains(refused.Output(), "invalid or protected path") {
+		t.Fatalf("tampering with custom host protected_paths was not refused, exit %d:\n%s", refused.Code, refused.Output())
+	}
+}

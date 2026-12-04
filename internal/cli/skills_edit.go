@@ -11,7 +11,6 @@ import (
 
 	"github.com/belevtsev/kitsu/v3/internal/fslock"
 	"github.com/belevtsev/kitsu/v3/internal/roles"
-	"github.com/belevtsev/kitsu/v3/internal/skills"
 	"github.com/belevtsev/kitsu/v3/internal/store"
 )
 
@@ -101,8 +100,8 @@ func (o roleSelectionChange) editHost(config *roles.Config) (string, error) {
 		}
 		return host, nil
 	}
-	if !uxValidHost(o.host) {
-		return "", usagef("select --host codex|claude|agy")
+	if !config.KnownHost(o.host) {
+		return "", usagef("select --host %s", strings.Join(config.AllHosts(), "|"))
 	}
 	return o.host, nil
 }
@@ -114,7 +113,7 @@ func resolveSkillFlags(root, host, selected string, roots []string) ([]string, e
 			refs = append(refs, strings.TrimSpace(ref))
 		}
 	}
-	catalog, err := skills.DiscoverWithRoots(root, host, roots)
+	catalog, err := discoverHostSkills(root, host, roots)
 	if err != nil {
 		return nil, err
 	}

@@ -80,6 +80,8 @@ func (p *yamlParser) parseRoot(root *yaml.Node) {
 			p.parseDefaults(v, k.Line)
 		case "roles":
 			p.parseRoles(v, k.Line)
+		case "hosts":
+			p.parseHosts(v, k.Line)
 		default:
 			p.fail(k.Line, "unknown key `%s`", Plain(k.Value))
 		}

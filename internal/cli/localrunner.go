@@ -141,6 +141,7 @@ func openLocalRunner(ctx context.Context, s *session, pinned string) (workflowru
 		return nil, err
 	}
 	r.SetShare(file.Workspace.Share)
+	r.SetHosts(file.Hosts)
 	return r, nil
 }
 

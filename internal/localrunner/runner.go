@@ -24,6 +24,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/fslock"
 	"github.com/belevtsev/kitsu/v3/internal/proc"
 	"github.com/belevtsev/kitsu/v3/internal/store"
@@ -61,23 +62,38 @@ type Runner struct {
 	offer   workflowrunner.Capabilities
 	limits  map[string]time.Duration
 	share   []string
+	hosts   map[string]decl.HostSpec
 }
 
 // SetShare configures repository-relative ignored paths (such as node_modules
 // or .venv) to symlink from the project into each job's private copy.
 func (r *Runner) SetShare(paths []string) { r.share = append([]string(nil), paths...) }
 
+// SetHosts registers custom host definitions declared in kitsu.yaml for jobs
+// started by this local runner.
+func (r *Runner) SetHosts(hosts map[string]decl.HostSpec) {
+	if len(hosts) == 0 {
+		r.hosts = nil
+		return
+	}
+	r.hosts = make(map[string]decl.HostSpec, len(hosts))
+	for k, v := range hosts {
+		r.hosts[k] = v
+	}
+}
+
 var _ workflowrunner.Runner = (*Runner)(nil)
 
 // attempt is one job as its supervisor reads it. Key is the digest of the job
 // that the task saved. The candidate's files are kept apart, in filesFile.
 type attempt struct {
-	Project string                      `json:"project"`
-	Offer   workflowrunner.Capabilities `json:"offer"`
-	Limits  map[string]time.Duration    `json:"limits,omitempty"`
-	Share   []string                    `json:"share,omitempty"`
-	Key     string                      `json:"key"`
-	Job     workflowrunner.Job          `json:"job"`
+	Project  string                      `json:"project"`
+	Offer    workflowrunner.Capabilities `json:"offer"`
+	Limits   map[string]time.Duration    `json:"limits,omitempty"`
+	Share    []string                    `json:"share,omitempty"`
+	HostSpec *decl.HostSpec              `json:"host_spec,omitempty"`
+	Key      string                      `json:"key"`
+	Job      workflowrunner.Job          `json:"job"`
 }
 
 // Load opens the local runner of the worktree at root, to verify receipts it
@@ -160,6 +176,10 @@ func (r *Runner) Run(ctx context.Context, job workflowrunner.Job) (workflowrunne
 	key := workflowrunner.Digest(job)
 	if _, err := os.Stat(filepath.Join(dir, attemptFile)); errors.Is(err, fs.ErrNotExist) {
 		record := attempt{Project: r.project, Offer: r.offer, Limits: r.limits, Share: r.share, Key: key, Job: job}
+		if spec, ok := r.hosts[job.Host]; ok {
+			copySpec := spec
+			record.HostSpec = &copySpec
+		}
 		record.Job.Files = nil
 		if err = os.MkdirAll(dir, 0o700); err == nil && job.Tree == "" {
 			err = writeJSON(dir, filesFile, job.Files)

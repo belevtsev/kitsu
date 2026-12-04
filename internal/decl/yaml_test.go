@@ -138,3 +138,66 @@ defaults:
 		t.Fatalf("re-parse appended YAML: %+v, err=%v", parsed, err)
 	}
 }
+
+func TestParseYAMLCustomHostsAndValidation(t *testing.T) {
+	valid := `version: 1
+hosts:
+  opencode:
+    protocol: generic
+    command: [opencode, run, --format, json]
+    readonly_command: [opencode, run, --format, json, --readonly]
+    prompt: stdin
+    model_flag: --model
+    effort_flag: --effort
+    schema: file
+    schema_flag: --schema
+    output: json
+    result_path: data.result
+    session_path: session_id
+    usage_paths:
+      input: usage.input_tokens
+      cached_input: usage.cached_tokens
+      output: usage.output_tokens
+    env: [OPENAI_API_KEY, MY_TOKEN]
+    skill_paths: [.agents/skills]
+    protected_paths: [.opencode]
+  agy-fast:
+    protocol: agy
+    command: [agy]
+    extra_args: [--model, gemini-4-carbon-medium]
+    env: [GEMINI_API_KEY]
+`
+	f, err := decl.ParseYAML("kitsu.yaml", []byte(valid))
+	if err != nil {
+		t.Fatalf("ParseYAML valid hosts: %v", err)
+	}
+	oc := f.Hosts["opencode"]
+	if oc.EffectiveProtocol() != "generic" || oc.ResultPath != "data.result" || oc.UsagePaths.Input != "usage.input_tokens" || !slices.Equal(oc.ProtectedPaths, []string{".opencode"}) {
+		t.Fatalf("unexpected opencode host: %+v", oc)
+	}
+	af := f.Hosts["agy-fast"]
+	if af.EffectiveProtocol() != "agy" || !slices.Equal(af.ExtraArgs, []string{"--model", "gemini-4-carbon-medium"}) {
+		t.Fatalf("unexpected agy-fast host: %+v", af)
+	}
+
+	invalidCases := []struct {
+		name, yaml, want string
+	}{
+		{"shadow built-in", "version: 1\nhosts:\n  claude:\n    command: [claude]\n", "reserved"},
+		{"relative binary", "version: 1\nhosts:\n  my-cli:\n    command: [./agent.sh]\n", "bare PATH program or an absolute path"},
+		{"disallowed env GIT", "version: 1\nhosts:\n  my-cli:\n    command: [mycli]\n    env: [GIT_DIR]\n", "disallowed env variable"},
+		{"disallowed env LD", "version: 1\nhosts:\n  my-cli:\n    command: [mycli]\n    env: [LD_PRELOAD]\n", "disallowed env variable"},
+		{"wrapped with generic field", "version: 1\nhosts:\n  my-agy:\n    protocol: agy\n    output: json\n", "accepts only command, extra_args"},
+		{"missing prompt_flag", "version: 1\nhosts:\n  my-cli:\n    command: [mycli]\n    prompt: flag\n", "requires `prompt_flag`"},
+		{"missing schema_flag", "version: 1\nhosts:\n  my-cli:\n    command: [mycli]\n    schema: file\n", "requires `schema_flag`"},
+		{"missing output_flag", "version: 1\nhosts:\n  my-cli:\n    command: [mycli]\n    output: json-file\n", "requires `output_flag`"},
+		{"bad dotted path", "version: 1\nhosts:\n  my-cli:\n    command: [mycli]\n    result_path: bad..path\n", "dotted JSON field path"},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := decl.ParseYAML("kitsu.yaml", []byte(tc.yaml)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got err=%v, want substring %q", err, tc.want)
+			}
+		})
+	}
+}
