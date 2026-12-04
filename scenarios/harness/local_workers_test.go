@@ -1,6 +1,7 @@
 package harness_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -242,5 +243,41 @@ run = ["sh", "deps/check.sh"]
 	}
 	if len(calls("codex")) != 1 || len(calls("claude")) != 1 {
 		t.Fatalf("want 1 developer and 1 reviewer call, got %d and %d", len(calls("codex")), len(calls("claude")))
+	}
+}
+
+func TestLocalRunPausesAtMaxTokensAndResumesWhenRaised(t *testing.T) {
+	r := localRunRepo(t, kitsutest.Demo(t))
+	calls := scriptHosts(t, r, map[string][]hostTurn{
+		"codex":  {{Write: map[string]string{"src/hello.txt": "hello\n"}, Result: completed}},
+		"claude": {{Diff: true, Result: approved}},
+	})
+	// PlayHost reports 110 tokens per turn (100 input + 10 output).
+	paused := r.Kitsu("task", "run", "--local", "Add a greeting", "--id", "capped", "--max-tokens", "100", "--json")
+	if paused.Code == 0 {
+		t.Fatalf("run with --max-tokens 100 did not pause:\n%s", paused.Output())
+	}
+	var reply map[string]any
+	if err := json.Unmarshal([]byte(paused.Stdout), &reply); err != nil {
+		t.Fatalf("invalid json reply: %v\n%s", err, paused.Output())
+	}
+	pause, _ := reply["pause"].(map[string]any)
+	if reply["next"] != "paused" || pause["reason"] != "token_limit" {
+		t.Fatalf("unexpected pause reply: %#v", reply)
+	}
+	if len(calls("codex")) != 1 || len(calls("claude")) != 0 {
+		t.Fatalf("expected pause before reviewer, got codex=%d claude=%d", len(calls("codex")), len(calls("claude")))
+	}
+
+	resumed := r.Kitsu("task", "run", "--resume", "capped", "--max-tokens", "500", "--json")
+	if resumed.Code != 0 {
+		t.Fatalf("resumed run did not finish, exit %d:\n%s", resumed.Code, resumed.Output())
+	}
+	var doneReply map[string]any
+	if err := json.Unmarshal([]byte(resumed.Stdout), &doneReply); err != nil {
+		t.Fatalf("invalid resumed json reply: %v\n%s", err, resumed.Output())
+	}
+	if doneReply["next"] != "done" || len(calls("claude")) != 1 {
+		t.Fatalf("expected done after raising max-tokens, got %#v (claude=%d)", doneReply, len(calls("claude")))
 	}
 }

@@ -22,8 +22,8 @@ const (
 	maxStateLines        = 750  // Bounded coordinator projections, retained baselines and section deltas.
 	maxVerificationLines = 2200 // Behavioral plans, shared history and current local task observations.
 	maxInsightLines      = 3000 // Read-only workflow diagnostics, optional notes and explicit budget metadata.
-	maxConfiguredLines   = 3280 // Persisted role orchestration, the supervised runner protocol, runner interface, repair failure logs, inline reviewer diffs, verified local skill delivery and delta local imports.
-	maxLocalRunnerLines  = 1783 // Local runner: Git tree materialization, shared ignored dependencies and headless agents.
+	maxConfiguredLines   = 3311 // Persisted role orchestration, the supervised runner protocol, runner interface, repair failure logs, inline reviewer diffs, verified local skill delivery, delta local imports and token-limit pauses.
+	maxLocalRunnerLines  = 1870 // Local runner: Git tree materialization, shared ignored dependencies, transient host retries, scoped Claude tool permissions, live heartbeats and headless agents.
 )
 
 // localRunnerCode includes the detached start in internal/proc, which exists

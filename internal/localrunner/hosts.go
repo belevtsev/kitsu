@@ -18,9 +18,10 @@ import (
 // edits files of the private copy without asking and gets no wider permission;
 // one that may not runs in the host's read-only mode. Claude Code loads the
 // user's own settings and none of a project.
-func launch(job workflowrunner.Job, dir, tree string, said *answer) (args []string, parse func([]byte) error, finish func() error, err error) {
+func launch(job workflowrunner.Job, checks []workflowrunner.Check, dir, tree string, said *answer) (args []string, parse func([]byte) error, finish func() error, err error) {
 	if job.Host == "claude" {
 		mode := "acceptEdits"
+		allowed := claudeAllowedTools(job.ReadOnly, checks)
 		if job.ReadOnly {
 			mode = "plan"
 		}
@@ -28,7 +29,7 @@ func launch(job workflowrunner.Job, dir, tree string, said *answer) (args []stri
 		_ = json.Compact(&schema, job.Schema)
 		args = []string{"--print", "--input-format", "text", "--output-format", "stream-json", "--verbose",
 			"--permission-prompts", "none", "--strict-mcp-config", "--no-chrome", "--setting-sources", "user",
-			"--permission-mode", mode, "--json-schema", schema.String()}
+			"--permission-mode", mode, "--allowedTools", strings.Join(allowed, ","), "--json-schema", schema.String()}
 		args = append(append(args, option("--model", job.Model)...), option("--effort", job.Effort)...)
 		return append(args, "--", "Complete the Kitsu assignment from standard input."), said.claude, func() error { return nil }, nil
 	}
@@ -58,6 +59,26 @@ func option(name, value string) []string {
 		return nil
 	}
 	return []string{name, value}
+}
+
+func claudeAllowedTools(readOnly bool, checks []workflowrunner.Check) []string {
+	if readOnly {
+		return []string{"Read", "Grep", "Glob", "Bash(git diff:*)", "Bash(git show:*)", "Bash(git log:*)", "Bash(git status:*)"}
+	}
+	allowed := []string{"Read", "Grep", "Glob", "Edit", "Write"}
+	seen := map[string]bool{}
+	for _, check := range checks {
+		if len(check.Argv) == 0 {
+			continue
+		}
+		prog := strings.TrimSpace(check.Argv[0])
+		if prog == "" || strings.ContainsAny(prog, ",() \t\r\n") || seen[prog] {
+			continue
+		}
+		seen[prog] = true
+		allowed = append(allowed, "Bash("+prog+":*)")
+	}
+	return allowed
 }
 
 var errEvent = errors.New("an event of the host is not a JSON object")

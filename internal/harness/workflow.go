@@ -34,7 +34,17 @@ type Workflow struct {
 	Active         *WorkflowAttempt                    `json:"active,omitempty"`
 	Rework         int                                 `json:"rework"`
 	ReworkMax      int                                 `json:"rework_limit"`
+	TokenLimit     int64                               `json:"token_limit,omitempty"`
 	Problem        string                              `json:"problem,omitempty"`
+}
+
+// TotalTokens sums input and output tokens reported across completed attempts.
+func (w *Workflow) TotalTokens() int64 {
+	var total int64
+	for _, a := range w.Attempts {
+		total += a.Usage["input_tokens"] + a.Usage["output_tokens"]
+	}
+	return total
 }
 
 // A shared file has an explicit protected test region, identified by unique
