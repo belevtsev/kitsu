@@ -5,6 +5,98 @@ Regenerate with `GOWORK=off go test ./internal/cli -run TestUXCommandReferenceIs
 
 ## work
 
+## queue
+
+### kitsu queue add
+
+```text
+usage: kitsu queue add [<request>] [options]
+
+Add a local unattended task to the repository execution queue.
+
+Arguments:
+  <request>          one complete developer request (omit when using --from)
+
+Options:
+  --from <source>          load the task request from a Markdown file or public
+                           ticket URL
+  --id <task>              save the queued task under this ID
+  --branch <name>          isolated Git branch name (defaults to kitsu/<id>)
+  --pr                     push the verified branch and open a pull request on
+                           completion
+  --draft                  open the pull request as a draft (implies --pr)
+  --max-tokens <count>     per-task cumulative token cap
+  --json                   print machine-readable JSON
+  --help, -h               show this command's help without executing it
+
+Examples:
+  kitsu queue add "Add CSV export" --branch feat/csv --pr
+  kitsu queue add --from ./specs/retry.md --draft
+
+Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
+3 gate denial; 4 foreign hook needs attention; 5 not verified.
+```
+
+### kitsu queue list
+
+```text
+usage: kitsu queue list [options]
+
+List queued, running, and completed batch tasks.
+
+Options:
+  --json                   print machine-readable JSON
+  --help, -h               show this command's help without executing it
+
+Examples:
+  kitsu queue list
+  kitsu queue list --json
+
+Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
+3 gate denial; 4 foreign hook needs attention; 5 not verified.
+```
+
+### kitsu queue run
+
+```text
+usage: kitsu queue run [options]
+
+Execute pending queued tasks in isolated worktrees and print a summary.
+
+Options:
+  --concurrency <count>    maximum concurrent worktree tasks (1-8; default 1)
+  --max-tokens <count>     stop starting new queued tasks once batch tokens
+                           reach this cap
+  --json                   print machine-readable JSON summary
+  --help, -h               show this command's help without executing it
+
+Examples:
+  kitsu queue run --concurrency 2 --max-tokens 500000
+
+Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
+3 gate denial; 4 foreign hook needs attention; 5 not verified.
+```
+
+### kitsu queue clear
+
+```text
+usage: kitsu queue clear [options]
+
+Remove finished tasks (or all non-running tasks with --all) from the queue.
+
+Options:
+  --all                    remove pending, paused, and failed items as well
+  --json                   print machine-readable JSON
+  --help, -h               show this command's help without executing it
+
+Examples:
+  kitsu queue clear
+  kitsu queue clear --all
+
+Exit statuses: 0 success; 1 operation failed; 2 invalid arguments;
+3 gate denial; 4 foreign hook needs attention; 5 not verified.
+```
+
 ## agent
 
 ### kitsu agent setup
@@ -632,6 +724,8 @@ Options:
                            and return immediately
   --branch <name>          run a local task in an isolated Git worktree on a new
                            branch and auto-clean on completion
+  --from <source>          load the task request from a Markdown file or public
+                           ticket URL
   --pr                     push the verified --branch and open a GitHub pull
                            request with the Kitsu receipt
   --draft                  open the pull request as a draft (implies --pr)

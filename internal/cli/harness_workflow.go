@@ -33,6 +33,7 @@ func workflowCommand() uxCommand {
 			uxOption("local", "", "run the jobs on this machine, gated by the approved checks of kitsu.toml"),
 			uxOption("detach", "", "start a detached background driver for a local run and return immediately"),
 			uxOption("branch", "name", "run a local task in an isolated Git worktree on a new branch and auto-clean on completion"),
+			uxOption("from", "source", "load the task request from a Markdown file or public ticket URL"),
 			uxOption("pr", "", "push the verified --branch and open a GitHub pull request with the Kitsu receipt"),
 			uxOption("draft", "", "open the pull request as a draft (implies --pr)"),
 			requireReviewFlag(),
@@ -48,7 +49,7 @@ func workflowCommand() uxCommand {
 
 type workflowOptions struct {
 	harnessOptions
-	resume, release, branch                    string
+	resume, release, branch, from              string
 	reworkMax                                  int
 	maxTokens                                  int64
 	approveAssertion, local, detach, pr, draft bool
@@ -75,6 +76,7 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	f.BoolVar(&o.local, "local", false, "")
 	f.BoolVar(&o.detach, "detach", false, "")
 	f.StringVar(&o.branch, "branch", "", "")
+	f.StringVar(&o.from, "from", "", "")
 	f.BoolVar(&o.pr, "pr", false, "")
 	f.BoolVar(&o.draft, "draft", false, "")
 	o.bindLimitFlags(f)
@@ -126,14 +128,32 @@ func parseWorkflow(args []string) (workflowOptions, error) {
 	return o.openRequest(p)
 }
 
+func (o workflowOptions) validateRequestInput(p parsed) error {
+	if o.retry || o.release != "" || o.approveAssertion {
+		return usagef("supply one request, --from SOURCE, or use --resume TASK")
+	}
+	if o.from != "" {
+		if len(p.pos) != 0 {
+			return usagef("--from replaces the positional request")
+		}
+		return nil
+	}
+	if len(p.pos) != 1 || strings.TrimSpace(p.pos[0]) == "" {
+		return usagef("supply one request, --from SOURCE, or use --resume TASK")
+	}
+	return nil
+}
+
 func (o workflowOptions) openRequest(p parsed) (workflowOptions, error) {
-	if len(p.pos) != 1 || strings.TrimSpace(p.pos[0]) == "" || o.retry || o.release != "" || o.approveAssertion {
-		return o, usagef("supply one request or use --resume TASK")
+	if err := o.validateRequestInput(p); err != nil {
+		return o, err
 	}
 	if o.id == "" {
 		o.id = "task-" + strings.ToLower(rand.Text()[:10])
 	}
-	o.request = p.pos[0]
+	if len(p.pos) == 1 {
+		o.request = p.pos[0]
+	}
 	if !validHarnessID(o.id) {
 		return o, usagef("invalid task ID")
 	}
@@ -182,6 +202,11 @@ func runConfiguredWorkflow(ctx context.Context, cfg Config, args []string) (err 
 	o, err := parseWorkflow(args)
 	if err != nil {
 		return err
+	}
+	if o.from != "" {
+		if o.request, err = resolveWorkflowRequestFromSource(ctx, o.from); err != nil {
+			return err
+		}
 	}
 	s, err := openWorkflowSession(ctx, cfg, o)
 	if err != nil {
