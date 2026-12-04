@@ -45,19 +45,59 @@ type Config struct {
 	Skills map[string]map[string][]string
 	// Instructions holds optional inline text and/or repo-relative instructions_file per role.
 	Instructions map[string]RoleInstructions
-	assignments  map[string]string
+	// Hosts holds custom host definitions declared in kitsu.yaml.
+	Hosts       map[string]decl.HostSpec
+	assignments map[string]string
+}
+
+// KnownHost reports whether host is a built-in host or declared under hosts: in kitsu.yaml.
+func (c *Config) KnownHost(host string) bool {
+	if slices.Contains(Hosts, host) {
+		return true
+	}
+	if c == nil || len(c.Hosts) == 0 {
+		return false
+	}
+	_, ok := c.Hosts[host]
+	return ok
+}
+
+// CustomHost returns a repository-declared custom host specification by name.
+func (c *Config) CustomHost(host string) (decl.HostSpec, bool) {
+	if c == nil || len(c.Hosts) == 0 {
+		return decl.HostSpec{}, false
+	}
+	spec, ok := c.Hosts[host]
+	return spec, ok
+}
+
+// AllHosts lists built-in hosts followed by sorted custom hosts declared in this config.
+func (c *Config) AllHosts() []string {
+	out := slices.Clone(Hosts)
+	if c == nil || len(c.Hosts) == 0 {
+		return out
+	}
+	return append(out, sortedKeys(c.Hosts)...)
 }
 
 // ExtraProtectedPaths lists repository-relative files (such as role
-// instructions_file targets) that workers must not modify.
+// instructions_file targets and custom host protected_paths) that workers must not modify.
 func (c *Config) ExtraProtectedPaths() []string {
-	if c == nil || len(c.Instructions) == 0 {
+	if c == nil {
 		return nil
 	}
 	var out []string
 	for _, instr := range c.Instructions {
 		if instr.File != "" && !slices.Contains(out, instr.File) {
 			out = append(out, instr.File)
+		}
+	}
+	for _, spec := range c.Hosts {
+		for _, p := range spec.ProtectedPaths {
+			trimmed := strings.TrimSuffix(p, "/")
+			if trimmed != "" && !slices.Contains(out, trimmed) {
+				out = append(out, trimmed)
+			}
 		}
 	}
 	slices.Sort(out)
@@ -142,7 +182,7 @@ func load(root string, fallback []byte) (*Config, error) {
 			if err != nil {
 				return nil, err
 			}
-			fb.Format, fb.SourceName, fb.Tests = repository.Format, repository.SourceName, repository.Tests
+			fb.Format, fb.SourceName, fb.Tests, fb.Hosts = repository.Format, repository.SourceName, repository.Tests, repository.Hosts
 			repository = fb
 		}
 		mergeSkills(personal, repository)

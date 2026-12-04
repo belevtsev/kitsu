@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/belevtsev/kitsu/v3/internal/decl"
@@ -65,17 +66,39 @@ func runUXCheckTrust(ctx context.Context, cfg Config, args []string) error {
 	if err != nil {
 		return failf("inspect check policy: %v", err)
 	}
-	if file == nil || len(file.Checks) == 0 {
+	if file == nil || (len(file.Checks) == 0 && len(file.Hosts) == 0) {
 		return failf("there are no declared commands to approve")
 	}
 	fmt.Fprintf(cfg.Out, "Checks in %q (SHA-256 %s)\n", s.repo.Root, fingerprint)
 	for _, check := range file.Checks {
 		fmt.Fprintf(cfg.Out, "  %s %q\n", check.ID, check.Run)
 	}
+	printTrustedCustomHosts(cfg.Out, file.Hosts)
 	if !onboardingTerminal(cfg) {
 		return usagef("approve the displayed commands in your own terminal")
 	}
 	return confirmCheckTrust(ctx, cfg, s.repo, fingerprint, order == beforeReview)
+}
+
+func printTrustedCustomHosts(out io.Writer, hosts map[string]decl.HostSpec) {
+	if len(hosts) == 0 {
+		return
+	}
+	fmt.Fprintln(out, "Custom hosts:")
+	names := make([]string, 0, len(hosts))
+	for name := range hosts {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		spec := hosts[name]
+		cmd := spec.EffectiveCommand(false)
+		if len(spec.ReadOnlyCommand) > 0 {
+			fmt.Fprintf(out, "  %s (%s) %q (readonly: %q)\n", name, spec.EffectiveProtocol(), cmd, spec.ReadOnlyCommand)
+		} else {
+			fmt.Fprintf(out, "  %s (%s) %q\n", name, spec.EffectiveProtocol(), cmd)
+		}
+	}
 }
 
 func confirmCheckTrust(ctx context.Context, cfg Config, repo *gitx.Repo, fingerprint string, early bool) error {

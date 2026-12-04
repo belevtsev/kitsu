@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/belevtsev/kitsu/v3/internal/decl"
 )
 
 const maxDirectories = 4096
@@ -37,6 +39,26 @@ func DiscoverWithRoots(root, host string, extraRoots []string) (Catalog, error) 
 	if !validSkillHost(host) {
 		return Catalog{}, fmt.Errorf("unknown skill host %q; use codex, claude, or agy", host)
 	}
+	return discover(root, host, nil, extraRoots)
+}
+
+// DiscoverCustom discovers skills for a repository-defined custom host using
+// its configured repo-relative skill_paths (defaulting to .agents/skills) and
+// personal ~/.agents/skills.
+func DiscoverCustom(root, host string, repoSkillPaths, extraRoots []string) (Catalog, error) {
+	if !decl.ValidHostName(host) {
+		return Catalog{}, fmt.Errorf("invalid custom skill host %q", host)
+	}
+	if validSkillHost(host) {
+		return discover(root, host, nil, extraRoots)
+	}
+	if len(repoSkillPaths) == 0 {
+		repoSkillPaths = []string{".agents/skills"}
+	}
+	return discover(root, host, repoSkillPaths, extraRoots)
+}
+
+func discover(root, host string, customRepoPaths, extraRoots []string) (Catalog, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Catalog{}, fmt.Errorf("locate personal skills: %w", err)
@@ -52,6 +74,9 @@ func DiscoverWithRoots(root, host string, extraRoots []string) (Catalog, error) 
 		seen:    map[string]bool{}, home: home,
 	}
 	sources := s.hostSources(root, host)
+	if len(customRepoPaths) > 0 {
+		sources = s.customSources(root, customRepoPaths)
+	}
 	for _, path := range extraRoots {
 		absolute, err := filepath.Abs(path)
 		if err != nil {

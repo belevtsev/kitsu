@@ -37,12 +37,15 @@ func runRoles(ctx context.Context, cfg Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(p.pos) > 0 || p.dash || (*host != "" && !uxValidHost(*host)) || (*task != "" && !taskName.MatchString(*task)) {
+	if len(p.pos) > 0 || p.dash || (*host != "" && !roles.ValidHostName(*host)) || (*task != "" && !taskName.MatchString(*task)) {
 		return usagef("usage: kitsu roles [--host claude|codex|agy] [--task <task>] [--json]; use `kitsu roles --help` for set, reset, check and text")
 	}
 	config, err := rolesConfig(ctx)
 	if err != nil {
 		return err
+	}
+	if *host != "" && !config.KnownHost(*host) {
+		return usagef("usage: kitsu roles [--host claude|codex|agy] [--task <task>] [--json]; use `kitsu roles --help` for set, reset, check and text")
 	}
 	all := roles.All(config)
 	if config.Version == roles.WorkflowConfigVersion {
