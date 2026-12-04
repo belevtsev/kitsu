@@ -1133,6 +1133,7 @@ Create repository role assignments from your installed host or --host.
 
 Options:
   --host <codex|claude|agy> override the saved CLI host preference
+  --yaml                   write unified kitsu.yaml instead of kitsu-roles.toml
   --json                   print machine-readable JSON without prompts or
                            styling
   --help, -h               show this command's help without executing it
@@ -1694,6 +1695,8 @@ Declare checks when needed and install Git hooks.
 
 Options:
   --observe                record decisions while allowing commits and pushes
+  --yaml                   create unified kitsu.yaml instead of kitsu.toml when
+                           initializing a new file
   --help, -h               show this command's help without executing it
 
 Examples:

@@ -39,7 +39,7 @@ func editRoleSelection(ctx context.Context, cfg Config, change roleSelectionChan
 		}
 	}
 	config, err := updateRoleSelection(ctx, path, lockPath, change.personal, func(data []byte) ([]byte, error) {
-		return change.apply(data, root)
+		return change.apply(filepath.Base(path), data, root)
 	})
 	if err == nil && !change.personal {
 		config, err = roles.Load(root)
@@ -47,12 +47,14 @@ func editRoleSelection(ctx context.Context, cfg Config, change roleSelectionChan
 	return config, path, err
 }
 
-func (o roleSelectionChange) apply(data []byte, root string) ([]byte, error) {
-	parse := roles.Parse
+func (o roleSelectionChange) apply(name string, data []byte, root string) ([]byte, error) {
+	var config *roles.Config
+	var err error
 	if o.personal {
-		parse = roles.ParsePersonal
+		config, err = roles.ParsePersonal(data)
+	} else {
+		config, err = roles.ParseAuto(name, data)
 	}
-	config, err := parse(data)
 	if err != nil {
 		return nil, err
 	}
@@ -71,9 +73,9 @@ func (o roleSelectionChange) apply(data []byte, root string) ([]byte, error) {
 	if o.resetEffort {
 		model.Effort = ""
 	}
-	updated, err := roles.EditSelection(data, host, o.role, model, refs, o.reset, o.personal)
+	updated, err := roles.EditSelectionAuto(name, data, host, o.role, model, refs, o.reset, o.personal)
 	if err == nil && o.resetEffort {
-		return roles.ResetConfiguredEffort(updated, host, o.role)
+		return roles.ResetConfiguredEffortAuto(name, updated, host, o.role)
 	}
 	return updated, err
 }
@@ -134,7 +136,7 @@ func resolveSkillFlags(root, host, selected string, roots []string) ([]string, e
 
 func writeRoleSelection(ctx context.Context, path, lockPath, host, role string, model roles.Model, refs []string, reset, personal bool) (*roles.Config, error) {
 	return updateRoleSelection(ctx, path, lockPath, personal, func(data []byte) ([]byte, error) {
-		return roles.EditSelection(data, host, role, model, refs, reset, personal)
+		return roles.EditSelectionAuto(filepath.Base(path), data, host, role, model, refs, reset, personal)
 	})
 }
 
@@ -160,7 +162,7 @@ func updateRoleSelection(ctx context.Context, path, lockPath string, personal bo
 	if personal {
 		return roles.ParsePersonal(updated)
 	}
-	return roles.Parse(updated)
+	return roles.ParseAuto(filepath.Base(path), updated)
 }
 
 func printSkillRoleSelection(cfg Config, host, role string, config *roles.Config, path string, global, asJSON bool) error {

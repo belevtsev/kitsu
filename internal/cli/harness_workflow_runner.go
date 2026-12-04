@@ -32,6 +32,9 @@ func checkWorkflowAttemptPreflight(ctx context.Context, s *session, t *harness.T
 	if err := validateWorkflowSkills(settings); err != nil {
 		return blockedWorkflowStep(step, err.Error()), true
 	}
+	if _, err := loadWorkflowInstructions(s.repo.Root, settings); err != nil {
+		return blockedWorkflowStep(step, err.Error()), true
+	}
 	if rework && w.Rework >= w.ReworkMax {
 		return blockedWorkflowStep(step, "Rework limit reached. Inspect the findings and explicitly extend the rework limit if needed."), true
 	}

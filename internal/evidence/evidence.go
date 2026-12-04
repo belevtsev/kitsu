@@ -87,16 +87,16 @@ func (v *Verdict) Missing() []Check {
 // Declaration reads the declaration of a tree. The error is
 // ErrNoDeclaration, a *decl.Error, or what git reported.
 func Declaration(ctx context.Context, repo *gitx.Repo, tree string) (*decl.File, error) {
-	data, found, err := repo.Declaration(ctx, tree, decl.FileName)
-	switch {
-	case !found && err == nil:
-		return nil, ErrNoDeclaration
-	case found && err != nil:
-		return nil, &decl.Error{Problems: []decl.Problem{{Text: err.Error()}}}
-	case err != nil:
+	src, err := decl.LocateTree(func(name string) ([]byte, bool, error) {
+		return repo.Declaration(ctx, tree, name)
+	})
+	if err != nil {
 		return nil, err
 	}
-	return decl.Parse(data)
+	if src.Format == decl.FormatNone {
+		return nil, ErrNoDeclaration
+	}
+	return decl.ParseAuto(src.Name, src.Data)
 }
 
 // Keys computes the content key of each check for a tree. Two trees hold the

@@ -253,11 +253,11 @@ func uxCompletionChecks(ctx context.Context) []uxSuggestion {
 	if root == "" {
 		return nil
 	}
-	data, err := uxCompletionRead(filepath.Join(root, decl.FileName))
-	if err != nil {
+	src, err := decl.LocateRoot(root)
+	if err != nil || src.Format == decl.FormatNone {
 		return nil
 	}
-	declaration, err := decl.Parse(data)
+	declaration, err := decl.ParseAuto(src.Name, src.Data)
 	if err != nil {
 		return nil
 	}

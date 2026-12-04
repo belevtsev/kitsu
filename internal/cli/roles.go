@@ -320,7 +320,7 @@ func runRolesCheck(ctx context.Context, cfg Config, args []string) error {
 	if *finalize {
 		outside, err = s.checkFinalization(ctx, changes, before, *task)
 	} else {
-		outside, err = roles.Check(role, changes, config.Tests, *task)
+		outside, err = roles.CheckWithProtected(role, changes, config.Tests, *task, config.ExtraProtectedPaths())
 	}
 	switch {
 	case errors.Is(err, roles.ErrNeedsTask):
