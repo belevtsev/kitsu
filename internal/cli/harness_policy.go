@@ -12,15 +12,22 @@ import (
 
 const undeclaredPolicy = "undeclared"
 
-func checkDeclaration(ctx context.Context, repo *gitx.Repo, tree string) ([]byte, string, error) {
-	data, found, err := repo.Declaration(ctx, tree, decl.FileName)
+func checkDeclarationSource(ctx context.Context, repo *gitx.Repo, tree string) (decl.Source, string, error) {
+	src, err := decl.LocateTree(func(name string) ([]byte, bool, error) {
+		return repo.Declaration(ctx, tree, name)
+	})
 	if err != nil {
-		return nil, "", err
+		return decl.Source{}, "", err
 	}
-	if !found {
-		return nil, undeclaredPolicy, nil
+	if src.Format == decl.FormatNone {
+		return src, undeclaredPolicy, nil
 	}
-	return data, fmt.Sprintf("%x", sha256.Sum256(data)), nil
+	return src, fmt.Sprintf("%x", sha256.Sum256(src.Data)), nil
+}
+
+func checkDeclaration(ctx context.Context, repo *gitx.Repo, tree string) ([]byte, string, error) {
+	src, fp, err := checkDeclarationSource(ctx, repo, tree)
+	return src.Data, fp, err
 }
 
 func pinHarnessPolicy(ctx context.Context, s *session, task *harness.Task) error {
@@ -44,12 +51,16 @@ func pinHarnessPolicy(ctx context.Context, s *session, task *harness.Task) error
 }
 
 func checkHarnessPolicy(ctx context.Context, s *session, task *harness.Task, candidate string) error {
-	_, fingerprint, err := checkDeclaration(ctx, s.repo, candidate)
+	src, fingerprint, err := checkDeclarationSource(ctx, s.repo, candidate)
 	if err != nil {
 		return fmt.Errorf("read candidate repository check policy: %w", err)
 	}
 	if fingerprint != task.RepositoryPolicy {
-		return fmt.Errorf("kitsu.toml differs from the opening policy (%s). Restore the opening declaration or open a new task from a commit with the reviewed policy", task.RepositoryPolicy)
+		name := src.Name
+		if name == "" {
+			name = decl.FileName
+		}
+		return fmt.Errorf("%s differs from the opening policy (%s). Restore the opening declaration or open a new task from a commit with the reviewed policy", name, task.RepositoryPolicy)
 	}
 	return nil
 }

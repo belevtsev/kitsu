@@ -198,8 +198,8 @@ func gitCheck(ctx context.Context, repo *gitx.Repo, err error) Check {
 		check.Detail += " No working Git repository was detected; project-local task records need a working project directory."
 		return check
 	}
-	_, declarationErr := readFile(filepath.Join(repo.Root, "kitsu.toml"))
-	if declarationErr == nil && configuredGate(ctx, repo) {
+	src, declarationErr := decl.LocateRoot(repo.Root)
+	if declarationErr == nil && src.Format != decl.FormatNone && configuredGate(ctx, repo) {
 		check.Status, check.Summary = "pass", "Optional Git gate files are installed in enforce mode"
 		check.Detail += " Declared checks and their evidence were not run or verified."
 		check.Actions = []string{"Use kitsu status to inspect evidence separately."}

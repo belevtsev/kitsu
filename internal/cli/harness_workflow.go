@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/belevtsev/kitsu/v3/internal/decl"
 	"github.com/belevtsev/kitsu/v3/internal/harness"
 	"github.com/belevtsev/kitsu/v3/internal/localrunner"
 	"github.com/belevtsev/kitsu/v3/internal/shellwords"
@@ -376,10 +377,7 @@ func bindWorkflowIntake(ctx context.Context, s *session, task *harness.Task, o w
 		return err
 	}
 	if task.RepositoryPolicy != s.workflowRunner.Offer().Policy.Declaration {
-		if o.local {
-			return failf("kitsu.toml differs from HEAD; commit kitsu.toml (or revert it) before starting a local run")
-		}
-		return failf("the opening kitsu.toml differs from the runner's reviewed check declaration")
+		return uncommittedDeclarationError(s.repo.Root, o.local)
 	}
 	if o.scope.Until != "plan" && o.scope.Until != "review" && o.scope.Entry != "verify" && len(task.Workflow.TestPolicy) == 0 && !task.Direct() {
 		return failf("the runner policy must define the repository's test paths")
@@ -390,6 +388,17 @@ func bindWorkflowIntake(ctx context.Context, s *session, task *harness.Task, o w
 		}
 	}
 	return nil
+}
+
+func uncommittedDeclarationError(root string, local bool) error {
+	name := decl.FileName
+	if src, err := decl.LocateRoot(root); err == nil && src.Name != "" {
+		name = src.Name
+	}
+	if local {
+		return failf("%s differs from HEAD; commit %s (or revert it) before starting a local run", name, name)
+	}
+	return failf("the opening %s differs from the runner's reviewed check declaration", name)
 }
 
 func reconcileWorkflowOptions(ctx context.Context, s *session, l *stageLedger, task *harness.Task, o workflowOptions) error {

@@ -248,17 +248,17 @@ func readInside(root, rel string) ([]byte, error) {
 	return os.ReadFile(real)
 }
 
-// declared reads the ids of the checks kitsu.toml declares. A repository
+// declared reads the ids of the checks kitsu.toml or kitsu.yaml declares. A repository
 // without the file declares none.
 func declared(root string) (map[string]bool, error) {
-	data, err := os.ReadFile(filepath.Join(root, decl.FileName))
-	if errors.Is(err, os.ErrNotExist) {
+	src, err := decl.LocateRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("the checks a rule names cannot be looked up: %w", err)
+	}
+	if src.Format == decl.FormatNone {
 		return map[string]bool{}, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	file, err := decl.Parse(data)
+	file, err := decl.ParseAuto(src.Name, src.Data)
 	if err != nil {
 		return nil, fmt.Errorf("the checks a rule names cannot be looked up: %w", err)
 	}

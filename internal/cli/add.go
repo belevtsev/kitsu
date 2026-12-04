@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -43,17 +42,22 @@ func runAdd(ctx context.Context, cfg Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(s.repo.Root, decl.FileName)
-	old, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return failf("this repository has no %s; `kitsu init` creates one", decl.FileName)
-	}
+	src, err := decl.LocateRoot(s.repo.Root)
 	if err != nil {
 		return failf("%v", err)
 	}
-	updated, err := decl.Append(old, p.pos[0], p.rest, paths, *timeout, decl.Metadata{When: when, Expect: *expect, Verify: *verify})
+	if src.Format == decl.FormatNone {
+		return failf("this repository has no %s; `kitsu init` creates one", decl.FileName)
+	}
+	path := filepath.Join(s.repo.Root, src.Name)
+	var updated []byte
+	if src.Format == decl.FormatYAML {
+		updated, err = decl.AppendYAML(src.Data, p.pos[0], p.rest, paths, *timeout, decl.Metadata{When: when, Expect: *expect, Verify: *verify})
+	} else {
+		updated, err = decl.Append(src.Data, p.pos[0], p.rest, paths, *timeout, decl.Metadata{When: when, Expect: *expect, Verify: *verify})
+	}
 	if err != nil {
-		return failf("the check was not added, because the file would not be a valid declaration:\n%v\n`kitsu add` only appends a check; to change or remove one, edit %s", err, decl.FileName)
+		return failf("the check was not added, because the file would not be a valid declaration:\n%v\n`kitsu add` only appends a check; to change or remove one, edit %s", err, src.Name)
 	}
 	mode := fs.FileMode(0o644)
 	if info, err := os.Stat(path); err == nil {
@@ -62,6 +66,6 @@ func runAdd(ctx context.Context, cfg Config, args []string) error {
 	if err := store.WriteFile(path, updated, mode); err != nil {
 		return failf("%v", err)
 	}
-	fmt.Fprintf(cfg.Out, "added the check `%s` to %s\n", p.pos[0], decl.FileName)
+	fmt.Fprintf(cfg.Out, "added the check `%s` to %s\n", p.pos[0], src.Name)
 	return nil
 }

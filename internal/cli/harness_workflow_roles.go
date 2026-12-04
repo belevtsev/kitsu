@@ -61,6 +61,27 @@ func validateWorkflowSkills(settings roles.SpecialistSettings) error {
 	return nil
 }
 
+func loadWorkflowInstructions(root string, settings roles.SpecialistSettings) (string, error) {
+	var parts []string
+	if text := strings.TrimSpace(settings.Instructions); text != "" {
+		parts = append(parts, text)
+	}
+	if settings.InstructionsFile != "" {
+		data, err := roles.ReadBoundedRepoFile(root, settings.InstructionsFile, roles.MaxRoleText)
+		if err != nil {
+			return "", failf("saved instructions_file %s is unavailable: %v", settings.InstructionsFile, err)
+		}
+		sum := sha256.Sum256(data)
+		if hex.EncodeToString(sum[:]) != settings.InstructionsHash {
+			return "", failf("saved instructions_file %s changed since intake; restore it before resuming", settings.InstructionsFile)
+		}
+		if text := strings.TrimSpace(string(data)); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
 func workflowAssignment(ctx context.Context, s *session, task *harness.Task, v harnessView) (string, error) {
 	w, a := task.Workflow, task.Workflow.Active
 	instructions := workflowRoleInstructions(a.Role)
@@ -102,11 +123,19 @@ func workflowAssignment(ctx context.Context, s *session, task *harness.Task, v h
 	if err != nil {
 		return "", err
 	}
+	customInstructions, err := loadWorkflowInstructions(s.repo.Root, w.Roles[a.Role])
+	if err != nil {
+		return "", err
+	}
 	suffix := "\nUse only your assigned role."
 	if skillNote != "" {
 		suffix += " " + skillNote
 	}
-	instructions = directAssignment(task, instructions) + suffix + "\n"
+	instructions = directAssignment(task, instructions)
+	if customInstructions != "" {
+		instructions += "\n\nRepository instructions for " + a.Role + ":\n" + customInstructions
+	}
+	instructions += suffix + "\n"
 	return fmt.Sprintf("%s\nContext: %s\nReturn only the structured role result.", instructions, payload), nil
 }
 

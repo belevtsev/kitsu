@@ -207,10 +207,22 @@ func (o *workflowOptions) localDefaults(f *flag.FlagSet) {
 }
 
 // workflowRoleConfig is the role assignment of a new run. A local run in a
-// repository without a roles file needs none: see localHosts.
+// repository without a roles file (or a kitsu.yaml without roles) needs none: see localHosts.
 func workflowRoleConfig(root string, local bool) (*roles.Config, error) {
-	if _, err := os.Lstat(filepath.Join(root, roles.FileName)); !local || !errors.Is(err, fs.ErrNotExist) {
+	if !local {
 		return dailyRoleConfig(root)
+	}
+	existing, err := roles.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	if existing.Version == roles.WorkflowConfigVersion {
+		return existing, nil
+	}
+	if existing.Format != decl.FormatYAML {
+		if _, err := os.Lstat(filepath.Join(root, roles.FileName)); !errors.Is(err, fs.ErrNotExist) {
+			return dailyRoleConfig(root)
+		}
 	}
 	var installed []string
 	for _, host := range roles.Hosts {

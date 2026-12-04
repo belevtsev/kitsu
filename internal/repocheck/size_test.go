@@ -11,10 +11,10 @@ import (
 // Keep separate budgets for the gate and its supporting subsystems.
 // Test files and testdata do not count.
 const (
-	maxCoreLines         = 6657 // Includes strict pre-push framing with a denial of dropped input, held index copies, workspace share declarations, git worktree/push/PR helpers, auto-detected init share dirs and protections for runner approvals, local check approvals, host notices, the task ledger and the local runner key and cache.
-	maxRolesLines        = 4596 // Existing per-host settings, single-host assignments, repository role initialization, change validation, Claude context-suffix matching and Antigravity CLI host defaults.
-	maxSkillLines        = 2032
-	maxUXLines           = 3569 // Shared routing, top-level leaf dispatch, queue group, worktree/running task dashboard views, help, install defaults, forms, completion and approval.
+	maxCoreLines         = 7399 // Includes strict pre-push framing, held index copies, unified kitsu.yaml/kitsu.yml declaration locator/parser/editor, workspace share declarations, git worktree/push/PR helpers, auto-detected init share dirs and protections for runner approvals, local check approvals, host notices, the task ledger and the local runner key and cache.
+	maxRolesLines        = 4993 // Existing per-host settings, single-host assignments, unified YAML defaults/overrides/instructions/editing, repository role initialization, change validation, Claude context-suffix matching and Antigravity CLI host defaults.
+	maxSkillLines        = 2105
+	maxUXLines           = 3580 // Shared routing, top-level leaf dispatch, queue group, worktree/running task dashboard views, help, install defaults, forms, completion and approval.
 	maxOnboardingLines   = 2174 // Local setup diagnostics (including Antigravity CLI readiness), verified installation of both plugins with the role plugin's off switch, and explicit host handoff.
 	maxContextLines      = 2000 // Opt-in Go collection, briefs, compact checks and private artifacts.
 	maxWorkerLines       = 1500 // Saved dispatch, local intervals, bounded QE hints and configured handback checks.
@@ -22,8 +22,8 @@ const (
 	maxStateLines        = 750  // Bounded coordinator projections, retained baselines and section deltas.
 	maxVerificationLines = 2200 // Behavioral plans, shared history and current local task observations.
 	maxInsightLines      = 3000 // Read-only workflow diagnostics, optional notes and explicit budget metadata.
-	maxConfiguredLines   = 3456 // Persisted role orchestration, the supervised runner protocol, runner interface, repair failure logs, inline reviewer diffs, verified local skill delivery, delta local imports, token-limit pauses, detached dispatch, isolated branch worktrees, --from ticket intake, auto-PR delivery, local plan/tests and notifications.
-	maxLocalRunnerLines  = 3367 // Local runner: Git tree materialization, shared ignored dependencies with main-worktree fallback, transient host retries, scoped Claude and Antigravity CLI permissions, live heartbeats, detached drivers, logs/stop control, kitsu work shortcut, auto-cleaned worktrees, archived receipts, dashboard views, batch queue execution, notifications and headless agents.
+	maxConfiguredLines   = 3521 // Persisted role orchestration, custom role instructions pinning & protection, the supervised runner protocol, runner interface, repair failure logs, inline reviewer diffs, verified local skill delivery, delta local imports, token-limit pauses, detached dispatch, isolated branch worktrees, --from ticket intake, auto-PR delivery, local plan/tests and notifications.
+	maxLocalRunnerLines  = 3379 // Local runner: Git tree materialization, shared ignored dependencies with main-worktree fallback, transient host retries, scoped Claude and Antigravity CLI permissions, live heartbeats, detached drivers, logs/stop control, kitsu work shortcut, auto-cleaned worktrees, archived receipts, dashboard views, batch queue execution, notifications and headless agents.
 )
 
 // localRunnerCode includes the detached start in internal/proc, which exists
@@ -116,7 +116,7 @@ func TestGoCodeStaysWithinItsSizeLimits(t *testing.T) {
 	t.Logf("coordinator state: %d of %d lines", states, maxStateLines)
 	t.Logf("task verification: %d of %d lines", verificationLines, maxVerificationLines)
 	t.Logf("workflow insights: %d of %d lines", insightLines, maxInsightLines)
-	const maxHarnessLines = 6001 // Includes PR repair, feature acceptance, verification order, reviewer input, bounded review diffs, the one-command task, receipt traces of replaced criteria, runner-signed reviews, archived worktree receipts and added authority, plain git commits and the pinned PR base repository.
+	const maxHarnessLines = 6012 // Includes PR repair, feature acceptance, verification order, reviewer input, bounded review diffs, the one-command task, receipt traces of replaced criteria, runner-signed reviews, archived worktree receipts and added authority, plain git commits, unified YAML declaration policy checks and the pinned PR base repository.
 	t.Logf("task harness: %d of %d lines", harnessLines, maxHarnessLines)
 	const maxReleaseLines = 410 // Repository-only release assembly, integrity and publication.
 	t.Logf("release automation: %d of %d lines", releaseLines, maxReleaseLines)

@@ -153,9 +153,11 @@ func writesPrivateStore(command string) bool {
 
 // Local check approvals apply even when this checkout has no workflow policy.
 func guardRepository(repo *gitx.Repo) bool {
-	_, declarationErr := os.Stat(filepath.Join(repo.Root, decl.FileName))
+	if src, err := decl.LocateRoot(repo.Root); err != nil || src.Format != decl.FormatNone {
+		return true
+	}
 	_, rolesErr := os.Stat(filepath.Join(repo.Root, roles.FileName))
-	return declarationErr == nil || rolesErr == nil || hasLocalHarnessTasks(repo)
+	return rolesErr == nil || hasLocalHarnessTasks(repo)
 }
 
 const (
@@ -207,6 +209,8 @@ func guardedEditPaths(ctx context.Context, repo *gitx.Repo, protected bool) [][2
 	const hook = "This edit changes a git hook of this clone, and the git hooks of kitsu judge each commit and push."
 	return append(guarded, [][2]string{
 		{filepath.Join(repo.Root, decl.FileName), "This edit changes kitsu.toml, and with it the checks this repository requires before a commit or a push."},
+		{filepath.Join(repo.Root, decl.YAMLFileName), "This edit changes kitsu.yaml, and with it the checks, roles or host configuration of this repository."},
+		{filepath.Join(repo.Root, decl.YMLFileName), "This edit changes kitsu.yml, and with it the checks, roles or host configuration of this repository."},
 		{filepath.Join(repo.Root, "kitsu-advisers.toml"), "This edit changes adviser commands, model selections, role access or required consultations."},
 		{filepath.Join(repo.Root, "kitsu-roles.toml"), "This edit changes role models, reasoning effort or write limits."},
 		{filepath.Join(repo.GitDir, uxCheckoutConfigFile), "This edit changes this checkout's CLI host preference."},

@@ -16,7 +16,7 @@ func HostConfigurationPath(name string) bool {
 
 func ProtectedWorkflowPath(name string) bool {
 	switch strings.ToLower(name) {
-	case "kitsu.toml", "kitsu-roles.toml", "kitsu-advisers.toml":
+	case "kitsu.toml", "kitsu.yaml", "kitsu.yml", "kitsu-roles.toml", "kitsu-advisers.toml":
 		return true
 	}
 	if HostConfigurationPath(name) {
